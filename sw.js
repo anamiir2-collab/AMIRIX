@@ -6,7 +6,7 @@
    ========================================================================= */
 'use strict';
 
-const CACHE = 'amirix-v69-ui21-design-system';
+const CACHE = 'amirix-v70-cloud-sync';
 
 const PRECACHE = [
   './',
@@ -22,13 +22,15 @@ const PRECACHE = [
   './assets/fonts/cairo-latin.woff2',
   './assets/fonts/cairo-latin-ext.woff2',
   './js/calculations.js',
-  './js/database.js',
-  './js/permissions.js',
+  './js/database.js?v=v59-cloud',
+  './js/permissions.js?v=v59-cloud',
+  './js/cloud-config.js',
+  './js/cloud.js?v=v59-cloud',
   './js/ui.js',
   './js/table-filters.js',
   './js/transactions.js',
   './js/excel.js',
-  './js/app.js?v=v58-ui21',
+  './js/app.js?v=v59-cloud',
   './js/users.js',
   './js/rolls.js?v=v57-products',
   './js/inventory.js?v=v57-products',
