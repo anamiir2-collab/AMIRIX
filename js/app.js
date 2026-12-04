@@ -497,8 +497,7 @@
     function readLines() {
       return [...host.querySelectorAll('.size-entry-row')].map((row) => ({
         type: row.dataset.type === 'out' ? 'out' : 'add',
-        size: Number(row.querySelector('.line-size').value),
-        qty: Number(row.querySelector('.line-qty').value),
+        size: Number(row.querySelector('.line-size').value),        qty: Number(row.querySelector('.line-qty').value),
       })).filter((l) => Number.isFinite(l.size) && l.size > 0);
     }
 
@@ -997,8 +996,7 @@
         const numeric = NUM_COLS.has(colSort.col);
         const dir = colSort.dir;
         out.sort((a, b) => global.TBLF.compareValues(
-          groupDisplayValue(a, colSort.col), groupDisplayValue(b, colSort.col), numeric, dir));
-      }
+          groupDisplayValue(a, colSort.col), groupDisplayValue(b, colSort.col), numeric, dir));      }
       return out;
     }
 
@@ -1497,8 +1495,7 @@
         },
       });
     }
-    const arr = [];
-    for (const row of App.state.balancesW.values()) {
+    const arr = [];    for (const row of App.state.balancesW.values()) {
       if (row.net > 0) arr.push({
         label: `${productFamily(row.quality)} ${row.gsm}g — ${row.weight != null ? row.weight + 'kg — ' : ''}${row.size}`,
         net: row.net,
@@ -1897,8 +1894,7 @@
         <p class="muted small">${ar ? 'بياناتك المحفوظة لم تُحذف — بقاءها مضمون. إن استمرت المشكلة أرسل صورة لهذه الرسالة.' : 'Your saved data was NOT deleted. If this persists, send a screenshot of this message.'}</p>
       </div>`;
     const retry = host.querySelector('#boot-retry');
-    if (retry) retry.addEventListener('click', () => location.reload());
-  }
+    if (retry) retry.addEventListener('click', () => location.reload());  }
 
   document.addEventListener('DOMContentLoaded', () => {
     let settled = false;
@@ -1917,16 +1913,24 @@
         if (!settled) showBootError(watchdogMsg());
       }, 15000);
     };
-    armWatchdog();
-    boot().then(() => {
-      settled = true;
-      if (startupTimer) clearTimeout(startupTimer);
-      const loading = document.getElementById('boot-loading');
-      if (loading) loading.remove();
-    }).catch((error) => {
-      settled = true;
-      if (startupTimer) clearTimeout(startupTimer);
-      showBootError(error);
-    });
+    const begin = () => {
+      armWatchdog();
+      boot().then(() => {
+        settled = true;
+        if (startupTimer) clearTimeout(startupTimer);
+        const loading = document.getElementById('boot-loading');
+        if (loading) loading.remove();
+      }).catch((error) => {
+        settled = true;
+        if (startupTimer) clearTimeout(startupTimer);
+        showBootError(error);
+      });
+    };
+    /* sign-in gate: the startup watchdog arms only after it resolves */
+    if (global.CLOUD && global.CLOUD.needsGate && global.CLOUD.needsGate()) {
+      global.CLOUD.gate().then(begin).catch((err) => showBootError(err));
+    } else {
+      begin();
+    }
   });
 })(window);
