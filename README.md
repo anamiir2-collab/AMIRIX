@@ -8,9 +8,6 @@
 
 [![GitHub Pages](https://img.shields.io/badge/Hosting-GitHub%20Pages-brightgreen)](https://anamiir2-collab.github.io/Agrima/) [![PWA](https://img.shields.io/badge/PWA-Offline%20Ready-blue)](https://web.dev/progressive-web-apps/) [![JavaScript](https://img.shields.io/badge/JavaScript-Vanilla-yellow)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 
-**التطبيق المباشر:** https://anamiir2-collab.github.io/Agrima/  
-**المستودع:** https://github.com/anamiir2-collab/Agrima
-
 ---
 
 ## نبذة عن النظام
