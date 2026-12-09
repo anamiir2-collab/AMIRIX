@@ -6,7 +6,7 @@
    ========================================================================= */
 'use strict';
 
-const CACHE = 'amirix-v70-cloud-sync';
+const CACHE = 'amirix-v71-admin-users';
 
 const PRECACHE = [
   './',
@@ -25,13 +25,13 @@ const PRECACHE = [
   './js/database.js?v=v59-cloud',
   './js/permissions.js?v=v59-cloud',
   './js/cloud-config.js',
-  './js/cloud.js?v=v59-cloud',
+  './js/cloud.js?v=v1-admin-users',
   './js/ui.js',
   './js/table-filters.js',
   './js/transactions.js',
   './js/excel.js',
   './js/app.js?v=v59-cloud',
-  './js/users.js',
+  './js/users.js',\n  './js/user-management.js?v=v1-admin-users',
   './js/rolls.js?v=v57-products',
   './js/inventory.js?v=v57-products',
   './js/quality-issues.js',
