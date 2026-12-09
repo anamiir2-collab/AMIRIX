@@ -91,15 +91,18 @@
     try { session = JSON.parse(global.localStorage.getItem(LS_SESSION) || 'null'); } catch (e) { session = null; }
     let profile = null;
     try { profile = JSON.parse(global.localStorage.getItem(LS_PROFILE) || 'null'); } catch (e) { profile = null; }
-    if (session && profile) {
+    if (session && profile && profile.active !== false && ['admin', 'warehouse'].includes(profile.role)) {
       state.signedIn = true;
-      state.role = profile.role || null;
+      state.role = profile.role;
       state.email = profile.email || session.email || null;
       state.fullName = profile.full_name || profile.fullName || state.email;
       if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({
         role: state.role, email: state.email, fullName: state.fullName,
         userId: session.user_id, active: true
       });
+    } else if (session || profile) {
+      saveSession(null);
+      saveProfile(null);
     }
   }
   function saveSession(next) {
@@ -187,7 +190,7 @@
     if (!session || !session.user_id) throw new Error('no user');
     const rows = await rest('amirix_profiles?select=role,email,full_name,active&user_id=eq.' + encodeURIComponent(session.user_id));
     const row = rows && rows[0];
-    if (!row || row.active === false) {
+    if (!row || row.active === false || !['admin', 'warehouse'].includes(row.role)) {
       const err = new Error(row ? 'account is not active' : 'no profile for this login');
       err.code = 'NO_PROFILE';
       throw err;
