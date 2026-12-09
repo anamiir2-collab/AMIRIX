@@ -260,30 +260,55 @@
      back again on arrival. Only the two purchase-side references need it. */
   async function remapOut(store, record) {
     const out = Object.assign({}, record);
-    if ((store === 'purchases' || store === 'supreturns') && record.supplierId != null) {
-      try {
+    try {
+      if ((store === 'purchases' || store === 'supreturns') && record.supplierId != null) {
         const sup = await global.DB.get('suppliers', Number(record.supplierId));
         if (sup && sup.sid) out.__supplier_sid = sup.sid;
-      } catch (e) { /* keep going without the reference */ }
-    }
+      }
+      if ((store === 'receives' || store === 'supreturns') && record.purchaseId != null) {
+        const purchase = await global.DB.get('purchases', record.purchaseId);
+        if (purchase && purchase.sid) out.__purchase_sid = purchase.sid;
+      }
+      if (store === 'receives' && record.reelId != null) {
+        const reel = await global.DB.get('reels', Number(record.reelId));
+        if (reel && reel.sid) out.__reel_sid = reel.sid;
+      }
+    } catch (e) { /* unresolved legacy references remain in the payload */ }
     return out;
   }
 
   async function remapIn(store, row) {
     const rec = Object.assign({}, row.payload || {});
     rec.sid = row.sid;
-    rec.updatedAt = row.updated_at;
-    if ((store === 'purchases' || store === 'supreturns') && row.supplier_sid) {
-      try {
-        const local = await global.DB.getBySid('suppliers', row.supplier_sid);
+    rec.updatedAt = row.updated_at || row.at;
+    const supplierSid = row.supplier_sid || rec.__supplier_sid;
+    const purchaseSid = row.purchase_sid || rec.__purchase_sid;
+    const reelSid = row.reel_sid || rec.__reel_sid;
+    try {
+      if (supplierSid) {
+        const local = await global.DB.getBySid('suppliers', supplierSid);
         if (local) rec.supplierId = local.id;
-      } catch (e) { /* leave whatever came in the payload */ }
-    }
+      }
+      if (purchaseSid) {
+        const local = await global.DB.getBySid('purchases', purchaseSid);
+        if (local) rec.purchaseId = local.id;
+      }
+      if (reelSid) {
+        const local = await global.DB.getBySid('reels', reelSid);
+        if (local) rec.reelId = local.id;
+      }
+    } catch (e) { /* leave unresolved legacy references as-is */ }
+    delete rec.__supplier_sid;
+    delete rec.__purchase_sid;
+    delete rec.__reel_sid;
     return rec;
   }
 
   function buildRow(store, record, entry) {
     const typed = (TYPED[store] || (() => ({})))(record || {});
+    if (store === 'audit') {
+      return { sid: entry.sid, payload: record || {}, at: entry.at || (record && record.at) || new Date().toISOString() };
+    }
     const row = Object.assign({
       sid: entry.sid,
       payload: record || {},
@@ -294,8 +319,10 @@
       row.key = record && record.key != null ? String(record.key) : entry.sid;
       row.value = record ? record.value : null;
     }
-    if (store === 'purchases' || store === 'supreturns') {
-      row.supplier_sid = (record && record.__supplier_sid) || null;
+    if (store === 'purchases') row.supplier_sid = (record && record.__supplier_sid) || null;
+    if (store === 'receives') {
+      row.reel_sid = (record && record.__reel_sid) || null;
+      row.purchase_sid = (record && record.__purchase_sid) || null;
     }
     return row;
   }
@@ -318,6 +345,8 @@
         if (entry.op === 'delete') {
           if (entry.store === 'settings') {
             await rest(tableFor('settings') + '?key=eq.' + encodeURIComponent(entry.sid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+          } else if (entry.store === 'audit') {
+            await rest(tableFor('audit') + '?sid=eq.' + encodeURIComponent(entry.sid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
           } else {
             await rest(tableFor(entry.store) + '?sid=eq.' + encodeURIComponent(entry.sid), {
               method: 'PATCH',
@@ -356,8 +385,14 @@
     const cursor = await global.DB.getSetting(CURSOR_KEY(store), '1970-01-01T00:00:00.000Z');
     const select = store === 'settings'
       ? 'select=key,value,updated_at'
-      : 'select=sid,payload,updated_at,deleted,supplier_sid';
-    const orderCol = 'updated_at';
+      : store === 'audit'
+        ? 'select=sid,payload,at'
+        : store === 'purchases'
+          ? 'select=sid,payload,updated_at,deleted,supplier_sid'
+          : store === 'receives'
+            ? 'select=sid,payload,updated_at,deleted,reel_sid,purchase_sid'
+            : 'select=sid,payload,updated_at,deleted';
+    const orderCol = store === 'audit' ? 'at' : 'updated_at';
     const rows = await rest(tableFor(store) + '?' + select + '&' + orderCol + '=gt.' + encodeURIComponent(cursor) +
       '&order=' + orderCol + '.asc&limit=' + PULL_LIMIT);
     if (!rows || !rows.length) return 0;
@@ -366,7 +401,7 @@
     const pending = new Set(((await global.DB.outboxList(2000)) || []).map((e) => e.id));
     const incoming = [];
     for (const row of rows) {
-      if (row.updated_at) last = row.updated_at;
+      if (row[orderCol]) last = row[orderCol];
       const sid = store === 'settings' ? String(row.key) : row.sid;
       if (store === 'settings' && isLocalSetting(sid)) continue;
       if (pending.has(store + '|' + sid)) continue;   /* local change has not been pushed yet */
