@@ -273,7 +273,8 @@
     if (!SYNCABLE_STORES.has(store) || !value || typeof value !== 'object') return value;
     const row = Object.assign({}, value);
     const now = new Date().toISOString();
-    if (!row.sid) row.sid = newSid();
+    if (store === 'settings' && row.key != null) row.sid = String(row.key);
+    else if (!row.sid) row.sid = newSid();
     if (!row.createdAt && !row.at) row.createdAt = now;
     if (!preserveSynced) row.updatedAt = now;
     else if (!row.updatedAt) row.updatedAt = row.createdAt || row.at || now;
