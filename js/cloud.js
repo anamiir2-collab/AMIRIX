@@ -65,6 +65,7 @@
     signedIn: false,
     role: null,
     email: null,
+    fullName: null,
     syncing: false,
     lastSync: null,
     pending: 0,
@@ -94,6 +95,11 @@
       state.signedIn = true;
       state.role = profile.role || null;
       state.email = profile.email || session.email || null;
+      state.fullName = profile.full_name || profile.fullName || state.email;
+      if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({
+        role: state.role, email: state.email, fullName: state.fullName,
+        userId: session.user_id, active: true
+      });
     }
   }
   function saveSession(next) {
@@ -189,6 +195,7 @@
     saveProfile({ role: row.role, email: row.email, full_name: row.full_name });
     state.role = row.role;
     state.email = row.email;
+    state.fullName = row.full_name || row.email;
     state.signedIn = true;
     return row.role;
   }
@@ -213,6 +220,7 @@
     state.signedIn = false;
     state.role = null;
     state.email = null;
+    state.fullName = null;
     if (timer) { clearInterval(timer); timer = null; }
     emit();
     if (global.PERM && global.PERM.setProfile) global.PERM.setProfile(null);
@@ -496,7 +504,7 @@
           const role = await signIn(email, pass);
           if (role === 'none') throw new Error(ar ? 'الحساب موجود لكنه مش متفعّل. كلّم مدير النظام.' : 'This login exists but is not active yet. Ask the admin.');
           wrap.remove();
-          if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: role, email: state.email });
+          if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: role, email: state.email, fullName: state.fullName, userId: session && session.user_id, active: true });
           start();
           resolve(role);
         } catch (err) {
@@ -543,7 +551,7 @@
   /* once the shell is ready, keep the queue moving if we already have a session */
   global.addEventListener('load', () => {
     if (!CFG || !state.signedIn) return;
-    if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: state.role, email: state.email });
+    if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: state.role, email: state.email, fullName: state.fullName, userId: session && session.user_id, active: true });
     start();
   });
 })(window);
