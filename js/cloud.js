@@ -480,6 +480,24 @@
     });
   }
 
+  /* --------------------------------------------------------- admin users */
+  async function adminUsers(action, payload) {
+    if (!CFG) throw new Error('Cloud is not configured');
+    const token = await accessToken();
+    const res = await fetch(CFG.url + '/functions/v1/amirix-user-admin', {
+      method: 'POST',
+      headers: {
+        apikey: CFG.key,
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(Object.assign({}, payload || {}, { action }))
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    return data;
+  }
+
   /* --------------------------------------------------------------- public */
   loadStored();
   global.CLOUD = {
