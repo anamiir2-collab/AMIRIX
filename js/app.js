@@ -258,6 +258,7 @@
     'quality-issues': 'qualityIssues', 'audit': 'auditLog',
   };
   function routeTitle(route) {
+    if (route === 'user-management') return UI.getLang() === 'ar' ? 'إدارة المستخدمين' : 'User management';
     const key = ROUTE_LABEL_KEYS[route] || route;
     const label = I18N_OR(key);
     return label && label !== key ? label : t('appName');
