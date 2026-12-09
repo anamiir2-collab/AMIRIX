@@ -30,7 +30,7 @@ const PRECACHE = [
   './js/table-filters.js',
   './js/transactions.js',
   './js/excel.js',
-  './js/app.js?v=v59-cloud',
+  './js/app.js?v=v1-admin-users',
   './js/users.js',\n  './js/user-management.js?v=v1-admin-users',
   './js/rolls.js?v=v57-products',
   './js/inventory.js?v=v57-products',
