@@ -312,6 +312,13 @@
     if (store === 'audit') {
       return { sid: entry.sid, payload: record || {}, at: entry.at || (record && record.at) || new Date().toISOString() };
     }
+    if (store === 'settings') {
+      return {
+        key: record && record.key != null ? String(record.key) : entry.sid,
+        value: record ? record.value : null,
+        updated_at: entry.at || new Date().toISOString()
+      };
+    }
     const row = Object.assign({
       sid: entry.sid,
       payload: record || {},
