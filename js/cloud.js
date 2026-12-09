@@ -46,6 +46,16 @@
     'audit', 'settings'
   ];
 
+  /* Warehouse accounts only synchronize the operational data their RLS
+     policies permit. Raw transactions are never downloaded to keeper devices;
+     their stock comes from the protected aggregate RPC below. */
+  const storesForRole = () => state.role === 'warehouse'
+    ? ['products', 'permits', 'settings']
+    : STORES.slice();
+  const canPushStore = (store) => state.role === 'warehouse'
+    ? store === 'permits'
+    : STORES.indexOf(store) !== -1;
+
   /* settings keys that belong to one device and must never be replicated */
   const LOCAL_SETTING_KEYS = new Set(['session', 'cloudConfig', 'lastImport']);
   const isLocalSetting = (key) => LOCAL_SETTING_KEYS.has(key) || String(key).indexOf('syncCursor:') === 0;
@@ -291,7 +301,7 @@
     const done = [];
     for (const entry of entries) {
       try {
-        if (STORES.indexOf(entry.store) === -1) { done.push(entry.id); continue; }
+        if (!canPushStore(entry.store)) { done.push(entry.id); continue; }
         if (entry.store === 'settings') {
           const settingKey = (entry.payload && entry.payload.key != null) ? String(entry.payload.key) : String(entry.sid);
           if (isLocalSetting(settingKey)) { done.push(entry.id); continue; }
@@ -373,6 +383,24 @@
     }
     await global.DB.setSetting(CURSOR_KEY(store), last);
     return rows.length;
+  }
+
+  async function pullStockView() {
+    const rows = await rest('rpc/amirix_stock_balances', { method: 'POST', body: {} });
+    const stamp = new Date().toISOString();
+    const items = (rows || []).map((r) => ({
+      record: {
+        key: [r.quality || '', r.gsm || '', r.size || ''].join('|'),
+        quality: r.quality, gsm: r.gsm, size: r.size,
+        add: Number(r.add_qty) || 0,
+        out: Number(r.out_qty) || 0,
+        net: (Number(r.add_qty) || 0) - (Number(r.out_qty) || 0),
+        updatedAt: stamp
+      }
+    }));
+    await global.DB.clear('stockview');
+    if (items.length) await global.DB.applyRemote('stockview', items);
+    return items.length;
   }
 
   /* ---------------------------------------------------------------- sync */
