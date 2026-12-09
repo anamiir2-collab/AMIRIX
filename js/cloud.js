@@ -295,13 +295,13 @@
   /* ------------------------------------------------------------- pushing */
   async function push() {
     if (!global.DB || !global.DB.outboxList) return 0;
-    const entries = await global.DB.outboxList(PUSH_BATCH);
-    if (!entries || !entries.length) return 0;
+    const queued = await global.DB.outboxList(state.role === 'warehouse' ? 2000 : PUSH_BATCH);
+    const entries = (queued || []).filter((entry) => canPushStore(entry.store)).slice(0, PUSH_BATCH);
+    if (!entries.length) return 0;
 
     const done = [];
     for (const entry of entries) {
       try {
-        if (!canPushStore(entry.store)) { done.push(entry.id); continue; }
         if (entry.store === 'settings') {
           const settingKey = (entry.payload && entry.payload.key != null) ? String(entry.payload.key) : String(entry.sid);
           if (isLocalSetting(settingKey)) { done.push(entry.id); continue; }
