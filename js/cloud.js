@@ -456,8 +456,11 @@
     try {
       let pushed = 0;
       do { pushed = await push(); } while (pushed >= PUSH_BATCH);
-      for (const store of STORES) {
+      for (const store of storesForRole()) {
         try { await pullStore(store); } catch (e) { state.error = (store + ': ' + (e.message || e)); }
+      }
+      if (state.role === 'warehouse') {
+        try { await pullStockView(); } catch (e) { state.error = 'stockview: ' + (e.message || e); }
       }
       state.lastSync = new Date().toISOString();
     } catch (err) {
@@ -580,7 +583,8 @@
     start,
     syncNow,
     status,
-    tableFor
+    tableFor,
+    adminUsers
   };
 
   /* once the shell is ready, keep the queue moving if we already have a session */
