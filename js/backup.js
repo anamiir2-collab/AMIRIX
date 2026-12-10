@@ -217,38 +217,43 @@
   function renderBackup(host) {
     host.innerHTML = `
       <div class="page-head"><h2>${esc(t('backup'))}</h2></div>
-      <div class="grid-2">
-        <div class="card">
-          <h3>📥 ${lang() ? 'استيراد ملف الإكسل' : 'Import Excel file'}</h3>
-          <p class="muted">${lang() ? 'استيراد الملف الأصلي أو ملفات محدثة — مع كشف التكرارات ومعاينة قبل الحفظ. لا يتم حذف أي سجل تاريخي.' : 'Import the original or updated files — duplicates are detected, preview before saving. Historical records are never deleted.'}</p>
+      <div class="card backup-hub">
+        <div class="backup-hub-head">
+          <div><h3>🗄️ ${lang() ? 'مركز إدارة البيانات' : 'Data management center'}</h3>
+          <p class="muted">${lang() ? 'كل أدوات الاستيراد والتصدير والنسخ الاحتياطي والاستعادة في مكان واحد.' : 'Import, export, backup and restore in one place.'}</p></div>
+        </div>
+        <div class="backup-hub-section">
+          <h4>📥 ${lang() ? 'استيراد البيانات' : 'Import data'}</h4>
+          <p class="muted small">${lang() ? 'استيراد ملفات التشغيل Excel مع المعاينة وكشف التكرارات.' : 'Import operational Excel files with preview and duplicate detection.'}</p>
           <div class="btn-row">
             <button class="btn btn-primary" id="bk-import">📥 ${lang() ? 'استيراد وإضافة' : 'Import & merge'}</button>
             <button class="btn btn-warn" id="bk-import-replace">♻️ ${lang() ? 'استيراد مع الاستبدال' : 'Import & replace'}</button>
           </div>
           <div id="bk-lastimport" class="muted small"></div>
         </div>
-        <div class="card">
-          <h3>📤 ${lang() ? 'تصدير الإكسل' : 'Excel export'}</h3>
-          <p class="muted">${lang() ? 'تصدير رصيد المخزن أو سجل الحركات كاملًا بصيغة إكسل.' : 'Export inventory balances or the full transaction log.'}</p>
+        <div class="backup-hub-section">
+          <h4>📤 ${lang() ? 'تصدير البيانات' : 'Export data'}</h4>
           <div class="btn-row">
-            <button class="btn btn-primary" id="bk-exp-inv">📊 ${lang() ? 'تصدير الأرصدة' : 'Export balances'}</button>
-            <button class="btn btn-primary" id="bk-exp-tx">🧾 ${lang() ? 'تصدير الحركات' : 'Export transactions'}</button>
+            <button class="btn btn-primary" id="bk-exp-inv">📊 ${lang() ? 'تصدير الأرصدة Excel' : 'Export balances'}</button>
+            <button class="btn btn-primary" id="bk-exp-tx">🧾 ${lang() ? 'تصدير الحركات Excel' : 'Export transactions'}</button>
           </div>
         </div>
-        <div class="card">
-          <h3>💾 ${lang() ? 'نسخة احتياطية كاملة (JSON)' : 'Full JSON backup'}</h3>
-          <p class="muted">${lang() ? `تشمل: الرصيد الافتتاحي، الحركات، الرولات، البكر وحالاتها، أذون الصرف والتسلسلين، العملاء، الأصناف، الإعدادات، الموردين وفواتير الشراء وروابط الاستلام والمرتجعات (${fmtNum(App.state.transactions.length)} حركة — ${(App.state.permits || []).length} إذن).` : `Full backup of every store.`}</p>
+        <div class="backup-hub-section backup-full-section">
+          <h4>💾 ${lang() ? 'نسخة احتياطية كاملة' : 'Full backup'}</h4>
+          <p class="muted small">${lang() ? `تشمل جميع بيانات النظام: الأصناف والحركات والرولات والبكر والأذون والعملاء والموردين والمشتريات والجودة والإعدادات وسجل التدقيق وبيانات الحجوزات المحلية. (${fmtNum(App.state.transactions.length)} حركة — ${(App.state.permits || []).length} إذن).` : 'Includes all system data, audit history and local reservation data.'}</p>
           <div class="btn-row">
-            <button class="btn btn-primary" id="bk-dl">💾 ${lang() ? 'تنزيل نسخة احتياطية' : 'Download backup'}</button>
-            <button class="btn btn-warn" id="bk-restore">♻️ ${lang() ? 'استعادة من ملف' : 'Restore from file'}</button>
-            <input type="file" id="bk-file" accept=".json" hidden>
+            <button class="btn btn-primary" id="bk-dl">💾 ${lang() ? 'نسخة كاملة Excel' : 'Full Excel backup'}</button>
+            <button class="btn btn-secondary" id="bk-dl-json">📄 ${lang() ? 'نسخة كاملة JSON' : 'Full JSON backup'}</button>
+            <button class="btn btn-warn" id="bk-restore">♻️ ${lang() ? 'استعادة Excel أو JSON' : 'Restore Excel / JSON'}</button>
+            <input type="file" id="bk-file" accept=".xlsx,.xls,.json" hidden>
           </div>
+          <p class="muted tiny">${lang() ? 'ملف Excel يحتوي ورقة مستقلة لكل جدول، ويمكن فتحه ومراجعته في Excel. استخدمه للاستعادة الكاملة من نفس القسم.' : 'Excel backup contains a separate sheet for each data store and can be restored here.'}</p>
         </div>
-        <div class="card">
-          <h3>🗂 ${lang() ? 'سجل التدقيق' : 'Audit log'}</h3>
-          <p class="muted">${lang() ? 'آخر العمليات المسجلة (إضافة/تعديل/حذف/استيراد).' : 'Latest recorded operations.'}</p>
-          <div id="bk-audit" class="audit-list small"></div>
-        </div>
+      </div>
+      <div class="card">
+        <h3>🗂 ${lang() ? 'سجل التدقيق' : 'Audit log'}</h3>
+        <p class="muted">${lang() ? 'آخر العمليات المسجلة (إضافة/تعديل/حذف/استيراد).' : 'Latest recorded operations.'}</p>
+        <div id="bk-audit" class="audit-list small"></div>
       </div>`;
 
     host.querySelector('#bk-import').addEventListener('click', () => openImportDialog(false));
@@ -261,7 +266,8 @@
       global.EXCEL.exportTransactions(App.state.transactions);
       toast(lang() ? 'تم التنزيل' : 'downloaded', 'ok');
     });
-    host.querySelector('#bk-dl').addEventListener('click', downloadBackup);
+    host.querySelector('#bk-dl').addEventListener('click', downloadExcelBackup);
+    host.querySelector('#bk-dl-json').addEventListener('click', downloadBackup);
     host.querySelector('#bk-restore').addEventListener('click', () => host.querySelector('#bk-file').click());
     host.querySelector('#bk-file').addEventListener('change', (e) => { if (e.target.files[0]) restoreBackup(e.target.files[0]); });
 
@@ -298,6 +304,81 @@
       }
     }
 
+    /* Excel full-backup format: one editable worksheet per store.
+       Nested objects/arrays are JSON-encoded in cells with a __json suffix,
+       so a workbook exported here can be restored without losing structure. */
+    function payloadToWorkbook(payload) {
+      const wb = global.XLSX.utils.book_new();
+      const meta = {
+        app: payload.app, schema: payload.schema, exportedAt: payload.exportedAt,
+        reservationData: payload.reservationData || {},
+      };
+      global.XLSX.utils.book_append_sheet(wb,
+        global.XLSX.utils.aoa_to_sheet([['payload_json'], [JSON.stringify(meta)] ]), '__meta');
+      for (const store of BACKUP_STORES) {
+        const rows = Array.isArray(payload[store]) ? payload[store] : [];
+        const keys = [...new Set(rows.flatMap((row) => Object.keys(row || {})))];
+        const shaped = rows.map((row) => {
+          const out = {};
+          for (const key of keys) {
+            const value = row[key];
+            if (value !== null && typeof value === 'object') out[key + '__json'] = JSON.stringify(value);
+            else out[key] = value == null ? '' : value;
+          }
+          return out;
+        });
+        const ws = shaped.length ? global.XLSX.utils.json_to_sheet(shaped) : global.XLSX.utils.aoa_to_sheet([['لا توجد سجلات']]);
+        global.XLSX.utils.book_append_sheet(wb, ws, store.slice(0, 31));
+      }
+      return wb;
+    }
+
+    function workbookToPayload(wb) {
+      const metaSheet = wb.Sheets.__meta;
+      if (!metaSheet) throw new Error(lang() ? 'ملف Excel لا يحتوي بيانات نسخة AMIRIX الاحتياطية' : 'Missing AMIRIX backup metadata sheet');
+      const metaRows = global.XLSX.utils.sheet_to_json(metaSheet, { defval: '' });
+      let meta;
+      try { meta = JSON.parse(metaRows[0] && metaRows[0].payload_json || ''); }
+      catch (e) { throw new Error(lang() ? 'بيانات تعريف النسخة غير صالحة' : 'Invalid backup metadata'); }
+      const payload = Object.assign({}, meta);
+      for (const store of BACKUP_STORES) {
+        const ws = wb.Sheets[store.slice(0, 31)];
+        if (!ws) { payload[store] = []; continue; }
+        const rows = global.XLSX.utils.sheet_to_json(ws, { defval: '' });
+        if (rows.length === 1 && Object.keys(rows[0]).length === 1 && rows[0]['لا توجد سجلات'] !== undefined) {
+          payload[store] = []; continue;
+        }
+        payload[store] = rows.map((row) => {
+          const out = {};
+          for (const [key, value] of Object.entries(row)) {
+            if (key.endsWith('__json')) {
+              const target = key.slice(0, -6);
+              try { out[target] = value === '' ? null : JSON.parse(value); }
+              catch (e) { throw new Error((lang() ? 'خلل في حقل Excel: ' : 'Invalid Excel JSON field: ') + target); }
+            } else out[key] = value;
+          }
+          return out;
+        });
+      }
+      return payload;
+    }
+
+    async function downloadExcelBackup() {
+      try {
+        const payload = await global.BACKUP.buildBackupPayload();
+        const wb = payloadToWorkbook(payload);
+        const d = new Date(); const pad = (n) => String(n).padStart(2, '0');
+        const name = `AMIRIX_full_backup_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.xlsx`;
+        global.XLSX.writeFile(wb, name, { compression: true });
+        await global.DB.logAudit({ entity: 'database', action: 'backup', entityId: null, before: null, after: null,
+          details: `Excel full backup: tx=${payload.transactions.length}, rolls=${payload.rolls.length}, permits=${payload.permits.length}` });
+        toast(lang() ? 'تم تنزيل النسخة الاحتياطية الكاملة بصيغة Excel' : 'Full Excel backup downloaded', 'ok');
+      } catch (e) {
+        console.error(e);
+        toast(lang() ? 'فشل إنشاء نسخة Excel: ' + e.message : 'Excel backup failed: ' + e.message, 'err');
+      }
+    }
+
     async function downloadBackup() {
       const payload = await global.BACKUP.buildBackupPayload();
       const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
@@ -315,11 +396,18 @@
 
     async function restoreBackup(file) {
       try {
-        const text = await file.text();
         let data;
-        try { data = JSON.parse(text); } catch (e) {
-          toast(lang() ? 'الملف ليس JSON صالحًا' : 'Not a valid JSON file', 'err');
-          return;
+        const isExcel = /\\.xlsx?$/i.test(file.name || '');
+        if (isExcel) {
+          const buffer = await file.arrayBuffer();
+          const wb = global.XLSX.read(buffer, { type: 'array', cellDates: false });
+          data = workbookToPayload(wb);
+        } else {
+          const text = await file.text();
+          try { data = JSON.parse(text); } catch (e) {
+            toast(lang() ? 'الملف ليس JSON صالحًا' : 'Not a valid JSON file', 'err');
+            return;
+          }
         }
         /* فحص المخطط أولًا — قبل أي تنزيل أو استبدال */
         const check = global.BACKUP.validateBackupSchema(data);
@@ -359,6 +447,7 @@
         await global.DB.bulkPut('receives', data.receives || []);
         await global.DB.bulkPut('supreturns', data.supreturns || []);
         await global.DB.bulkPut('qualityissues', data.qualityissues || []);
+        await global.DB.bulkPut('audit', data.audit || []);
         if (data.reservationData) restoreReservationData(data.reservationData);
         for (const s of data.settings || []) await global.DB.put('settings', s);
         await global.DB.logAudit({
