@@ -25,7 +25,7 @@
 .amirix-login-card input:focus{border-color:#087e79;box-shadow:0 0 0 3px rgba(8,126,121,.12)}
 .amirix-login-submit{
   width:100%;min-height:45px;margin-top:4px;border:0;border-radius:9px;
-  background:#087e79;color:#fff;font:700 .92rem inherit;cursor:pointer;
+  background:#087e79;color:#fff;font-family:inherit;font-size:.92rem;font-weight:700;cursor:pointer;
   transition:background .15s,transform .15s;
 }
 .amirix-login-submit:hover{background:#066b67}
