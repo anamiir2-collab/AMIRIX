@@ -6,7 +6,7 @@
    ========================================================================= */
 'use strict';
 
-const CACHE = 'amirix-v81-complete-upgrade';
+const CACHE = 'amirix-v82-login-compact';
 
 const PRECACHE = [
   './',
@@ -14,6 +14,7 @@ const PRECACHE = [
   './manifest.json',
   './assets/icons/amirix-mark.svg',
   './css/style.css?v=v81-upgrade',
+  './css/auth-ui.css?v=v82-login-compact',
   './css/monthly-loading.css?v=v81-upgrade',
   './css/monthly-production.css?v=v81-upgrade',
   './css/print.css?v=v81-upgrade',
@@ -24,7 +25,7 @@ const PRECACHE = [
   './js/cloud-config.js?v=v81-upgrade',
   './js/database.js?v=v81-upgrade',
   './js/permissions.js?v=v81-upgrade',
-  './js/cloud.js?v=v81-upgrade',
+  './js/cloud.js?v=v82-login-compact',
   './js/ui.js?v=v81-upgrade',
   './js/table-filters.js?v=v81-upgrade',
   './js/transactions.js?v=v81-upgrade',
