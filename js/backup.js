@@ -140,7 +140,7 @@
      the v3 procurement stores (suppliers / purchases / receives /
      supreturns) — plus the independent LocalStorage reservation keys. */
   const BACKUP_STORES = [
-    'products', 'transactions', 'settings', 'rolls', 'reels', 'permits',
+    'products', 'transactions', 'settings', 'audit', 'rolls', 'reels', 'permits',
     'customers', 'importlog', 'suppliers', 'purchases', 'receives', 'supreturns', 'qualityissues',
   ];
 
