@@ -6,7 +6,7 @@
    ========================================================================= */
 'use strict';
 
-const CACHE = 'amirix-v83-unified-backup';
+const CACHE = 'amirix-v84-logout';
 
 const PRECACHE = [
   './',
@@ -30,7 +30,7 @@ const PRECACHE = [
   './js/table-filters.js?v=v81-upgrade',
   './js/transactions.js?v=v81-upgrade',
   './js/excel.js?v=v81-upgrade',
-  './js/app.js?v=v81-upgrade',
+  './js/app.js?v=v84-logout',
   './js/users.js?v=v81-upgrade',
   './js/user-management.js?v=v81-upgrade',
   './js/datamigration.js?v=v81-upgrade',
