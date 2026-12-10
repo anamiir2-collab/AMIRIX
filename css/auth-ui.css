@@ -1,0 +1,74 @@
+/* AMIRIX v82 — compact, responsive login and workspace surfaces */
+.amirix-login-overlay{
+  position:fixed;inset:0;z-index:99999;display:grid;place-items:center;
+  padding:clamp(12px,3vw,24px);overflow-y:auto;
+  background:radial-gradient(circle at 15% 15%,rgba(20,184,166,.18),transparent 34%),
+    linear-gradient(145deg,#102f32 0%,#0b4a50 54%,#087e79 100%);
+}
+.amirix-login-card{
+  width:min(100%,390px);margin:auto;padding:clamp(20px,4vw,30px);
+  display:flex;flex-direction:column;gap:10px;background:#fff;color:#203431;
+  border:1px solid rgba(255,255,255,.35);border-radius:18px;
+  box-shadow:0 18px 48px rgba(0,0,0,.22);
+}
+.amirix-login-brand{display:flex;align-items:center;gap:9px;color:#087e79;font-size:21px;font-weight:850;letter-spacing:.4px;margin-bottom:3px}
+.amirix-login-mark{width:34px;height:34px;object-fit:contain}
+.amirix-login-brand small{font-size:10px;padding:3px 6px;border-radius:6px;background:#e8f4f2;color:#087e79}
+.amirix-login-card h1{font-size:1.28rem;line-height:1.35;margin:8px 0 0;color:#203431}
+.amirix-login-subtitle{font-size:.84rem;line-height:1.7;color:#687773;margin:0 0 8px}
+.amirix-login-card label{font-size:.78rem;font-weight:750;color:#344b47;margin-top:4px}
+.amirix-login-card input{
+  width:100%;min-height:44px;padding:10px 12px;border:1px solid #d7e1df;
+  border-radius:9px;background:#fbfdfc;color:#203431;font:inherit;font-size:.9rem;
+  outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.amirix-login-card input:focus{border-color:#087e79;box-shadow:0 0 0 3px rgba(8,126,121,.12)}
+.amirix-login-submit{
+  width:100%;min-height:45px;margin-top:4px;border:0;border-radius:9px;
+  background:#087e79;color:#fff;font:700 .92rem inherit;cursor:pointer;
+  transition:background .15s,transform .15s;
+}
+.amirix-login-submit:hover{background:#066b67}
+.amirix-login-submit:disabled{opacity:.65;cursor:wait}
+.amirix-login-error{min-height:0;color:#b3261e;font-size:.78rem;line-height:1.5}
+.amirix-login-error:not(:empty){padding:8px 10px;border-radius:8px;background:#fff1f0}
+.amirix-login-note{margin:3px 0 0;text-align:center;color:#82908d;font-size:.7rem;line-height:1.6}
+@media(max-width:480px){
+  .amirix-login-overlay{padding:12px}
+  .amirix-login-card{width:min(100%,360px);padding:20px;border-radius:15px;gap:8px}
+  .amirix-login-card h1{font-size:1.16rem}
+}
+/* تقليل المساحات الكبيرة مع الحفاظ على قابلية القراءة */
+.page-head{margin-bottom:.75rem;gap:.5rem}
+.card{padding:.85rem .9rem;margin-bottom:.75rem;border-radius:12px}
+.card-header{padding:.7rem .85rem}
+.card-body{padding:.75rem .85rem}
+.card-head-row{gap:.4rem}
+.dash-hero{padding:.8rem .95rem;margin-bottom:.75rem;gap:.55rem .8rem}
+.stats-grid{gap:.6rem;margin-bottom:.75rem;grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+.stat-card{min-height:88px;padding:.75rem .8rem .65rem;gap:.1rem}
+.stat-icon{width:30px;height:30px;margin-bottom:.2rem}
+.form-card{max-width:820px}
+.form-grid{gap:.6rem .8rem}
+.size-entry-row{gap:.45rem;margin:.4rem 0;padding:.55rem .6rem}
+.modal-overlay{padding:clamp(10px,2vw,18px)}
+.modal{width:min(440px,100%);max-height:min(82vh,720px);padding:.9rem 1rem}
+.modal-wide{width:min(820px,100%)}
+.modal-head{margin-bottom:.6rem;padding-bottom:.45rem}
+.table-wrap.scroll-tall{max-height:42vh}
+@media(max-width:639.5px){
+  .view{padding:12px 10px calc(78px + env(safe-area-inset-bottom,0px))}
+  .card{padding:.72rem .75rem;margin-bottom:.65rem}
+  .card-header{padding:.6rem .7rem}
+  .card-body{padding:.65rem .7rem}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+  .stat-card{min-height:78px;padding:.62rem .65rem}
+  .stat-icon{width:27px;height:27px}
+  .modal-overlay{align-items:end;padding:8px}
+  .modal,.modal-wide{width:100%;max-height:84dvh;border-radius:14px 14px 10px 10px;padding:.8rem}
+  .table-wrap.scroll-tall{max-height:38vh}
+}
+@media(min-width:640px) and (max-width:1023px){
+  .stats-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .modal-wide{width:min(760px,100%)}
+}
