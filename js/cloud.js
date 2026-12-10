@@ -35,9 +35,9 @@
   const CURSOR_KEY = (store) => 'syncCursor:' + store;
 
   const POLL_MS = (CFG && Number(CFG.pollMs)) || 45000;
-  const PUSH_BATCH = 40;
-  const PULL_LIMIT = 300;
-  const WRITE_DEBOUNCE_MS = 4000;
+  const PUSH_BATCH = 150;
+  const PULL_LIMIT = 1000;
+  const WRITE_DEBOUNCE_MS = 800;
 
   /* every store that is replicated. Order matters only for readability. */
   const STORES = [
@@ -327,26 +327,29 @@
   /* ------------------------------------------------------------- pushing */
   async function push() {
     if (!global.DB || !global.DB.outboxList) return 0;
-    /* v80: every queued entry is filtered by what this role may replicate —
-       a keeper device keeps its non-permitted outbox rows pending offline
-       instead of pushing them (they drain if an admin signs in later). */
-    const queued = await global.DB.outboxList(state.role === 'warehouse' ? 2000 : PUSH_BATCH);
+    const queued = await global.DB.outboxList(2000);
     const entries = (queued || []).filter((entry) => canPushStore(entry.store)).slice(0, PUSH_BATCH);
     if (!entries.length) return 0;
 
     const done = [];
-    for (const entry of entries) {
-      try {
-        if (entry.store === 'settings') {
-          const settingKey = (entry.payload && entry.payload.key != null) ? String(entry.payload.key) : String(entry.sid);
-          if (isLocalSetting(settingKey)) { done.push(entry.id); continue; }
-        }
+    let i = 0;
+    while (i < entries.length) {
+      const entry = entries[i];
+      if (entry.store === 'settings') {
+        const settingKey = (entry.payload && entry.payload.key != null) ? String(entry.payload.key) : String(entry.sid);
+        if (isLocalSetting(settingKey)) { done.push(entry.id); i++; continue; }
+      }
 
-        if (entry.op === 'delete') {
+      if (entry.op === 'delete') {
+        try {
           if (entry.store === 'settings') {
-            await rest(tableFor('settings') + '?key=eq.' + encodeURIComponent(entry.sid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+            await rest(tableFor('settings') + '?key=eq.' + encodeURIComponent(entry.sid), {
+              method: 'DELETE', headers: { Prefer: 'return=minimal' }
+            });
           } else if (entry.store === 'audit') {
-            await rest(tableFor('audit') + '?sid=eq.' + encodeURIComponent(entry.sid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+            await rest(tableFor('audit') + '?sid=eq.' + encodeURIComponent(entry.sid), {
+              method: 'DELETE', headers: { Prefer: 'return=minimal' }
+            });
           } else {
             await rest(tableFor(entry.store) + '?sid=eq.' + encodeURIComponent(entry.sid), {
               method: 'PATCH',
@@ -354,28 +357,58 @@
               headers: { Prefer: 'return=minimal' }
             });
           }
-        } else {
-          let record = entry.payload || null;
-          if (!record && global.DB.getBySid) record = await global.DB.getBySid(entry.store, entry.sid);
-          if (!record) { done.push(entry.id); continue; }   /* record is gone, nothing to send */
-          record = await remapOut(entry.store, record);
-          const row = buildRow(entry.store, record, entry);
+          done.push(entry.id);
+          i++;
+        } catch (err) {
+          state.error = err.code === '23505' ? 'DUPLICATE_NUMBER' : (err.message || String(err));
+          break;
+        }
+        continue;
+      }
+
+      /* Batch only adjacent upserts for the same table. This preserves the
+         original outbox order across tables and never moves deletes. */
+      const batch = [];
+      let j = i;
+      while (j < entries.length && entries[j].store === entry.store && entries[j].op !== 'delete') {
+        const candidate = entries[j];
+        if (candidate.store === 'settings') {
+          const key = (candidate.payload && candidate.payload.key != null) ? String(candidate.payload.key) : String(candidate.sid);
+          if (isLocalSetting(key)) break;
+        }
+        batch.push(candidate);
+        j++;
+      }
+      if (!batch.length) { i++; continue; }
+
+      try {
+        const rows = [];
+        const completed = [];
+        for (const item of batch) {
+          let record = item.payload || null;
+          if (!record && global.DB.getBySid) record = await global.DB.getBySid(item.store, item.sid);
+          if (!record) { completed.push(item.id); continue; }
+          record = await remapOut(item.store, record);
+          rows.push(buildRow(item.store, record, item));
+          completed.push(item.id);
+        }
+        if (rows.length) {
           const conflict = entry.store === 'settings' ? 'key' : 'sid';
           await rest(tableFor(entry.store) + '?on_conflict=' + conflict, {
             method: 'POST',
-            body: [row],
+            body: rows,
             headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }
           });
         }
-        done.push(entry.id);
+        done.push(...completed);
+        i = j;
       } catch (err) {
-        /* Stop the drain on the first real failure: the queue is ordered, and
-           skipping ahead could apply a newer value before an older one. */
-        state.error = err.message || String(err);
-        if (err.code === '23505') state.error = 'DUPLICATE_NUMBER';
+        state.error = err.code === '23505' ? 'DUPLICATE_NUMBER' : (err.message || String(err));
         break;
       }
     }
+
+    /* A queue entry is acknowledged only after its request has succeeded. */
     if (done.length) await global.DB.outboxRemove(done);
     return done.length;
   }
@@ -391,39 +424,56 @@
           ? 'select=sid,payload,updated_at,deleted,supplier_sid'
           : 'select=sid,payload,updated_at,deleted';
     const orderCol = store === 'audit' ? 'at' : 'updated_at';
-    const rows = await rest(tableFor(store) + '?' + select + '&' + orderCol + '=gt.' + encodeURIComponent(cursor) +
-      '&order=' + orderCol + '.asc&limit=' + PULL_LIMIT);
-    if (!rows || !rows.length) return 0;
-
+    const tieCol = store === 'settings' ? 'key' : 'sid';
+    const parsedCursor = Date.parse(cursor);
+    const overlapCursor = new Date(Math.max(0, (Number.isFinite(parsedCursor) ? parsedCursor : 0) - 2000)).toISOString();
+    let offset = 0;
     let last = cursor;
+    let total = 0;
     const pending = new Set(((await global.DB.outboxList(2000)) || []).map((e) => e.id));
-    const incoming = [];
-    for (const row of rows) {
-      if (row[orderCol]) last = row[orderCol];
-      const sid = store === 'settings' ? String(row.key) : row.sid;
-      if (store === 'settings' && isLocalSetting(sid)) continue;
-      if (pending.has(store + '|' + sid)) continue;   /* local change has not been pushed yet */
-      incoming.push(row);
-    }
-    if (incoming.length) {
-      const items = [];
-      for (const row of incoming) {
-        if (store === 'settings') {
-          items.push({
-            key: String(row.key),
-            record: { key: String(row.key), value: row.value },
-            updated_at: row.updated_at
-          });
-        } else if (row.deleted) {
-          items.push({ sid: row.sid, deleted: true });
-        } else {
-          items.push({ sid: row.sid, record: await remapIn(store, row) });
-        }
+
+    while (true) {
+      const query = tableFor(store) + '?' + select + '&' + orderCol + '=gte.' +
+        encodeURIComponent(overlapCursor) + '&order=' + orderCol + '.asc,' + tieCol + '.asc&limit=' + PULL_LIMIT;
+      const rows = await rest(query, {
+        headers: { Range: offset + '-' + (offset + PULL_LIMIT - 1), 'Range-Unit': 'items' }
+      });
+      if (!rows || !rows.length) break;
+
+      const incoming = [];
+      for (const row of rows) {
+        if (row[orderCol] && row[orderCol] > last) last = row[orderCol];
+        const sid = store === 'settings' ? String(row.key) : row.sid;
+        if (store === 'settings' && isLocalSetting(sid)) continue;
+        if (pending.has(store + '|' + sid)) continue;
+        incoming.push(row);
       }
-      await global.DB.applyRemote(store, items);
+
+      if (incoming.length) {
+        const items = [];
+        for (const row of incoming) {
+          if (store === 'settings') {
+            items.push({
+              key: String(row.key),
+              record: { key: String(row.key), value: row.value },
+              updated_at: row.updated_at
+            });
+          } else if (row.deleted) {
+            items.push({ sid: row.sid, deleted: true });
+          } else {
+            items.push({ sid: row.sid, record: await remapIn(store, row) });
+          }
+        }
+        await global.DB.applyRemote(store, items);
+      }
+
+      total += rows.length;
+      offset += rows.length;
+      if (rows.length < PULL_LIMIT) break;
     }
-    await global.DB.setSetting(CURSOR_KEY(store), last);
-    return rows.length;
+
+    if (last > cursor) await global.DB.setSetting(CURSOR_KEY(store), last);
+    return total;
   }
 
   /* v80 (PR#1): keeper devices hold no raw transactions — the warehouse
