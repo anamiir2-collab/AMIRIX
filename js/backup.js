@@ -397,7 +397,7 @@
     async function restoreBackup(file) {
       try {
         let data;
-        const isExcel = /\\.xlsx?$/i.test(file.name || '');
+        const isExcel = /\.xlsx?$/i.test(file.name || '');
         if (isExcel) {
           const buffer = await file.arrayBuffer();
           const wb = global.XLSX.read(buffer, { type: 'array', cellDates: false });
