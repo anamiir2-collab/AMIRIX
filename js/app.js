@@ -1946,6 +1946,27 @@
       });
     }
 
+    /* تسجيل الخروج: يمسح جلسة الدخول فقط ولا يلمس قاعدة البيانات أو بيانات التشغيل. */
+    const logoutBtn = document.getElementById('topbar-logout');
+    if (logoutBtn && global.CLOUD && global.CLOUD.configured) {
+      const paintLogout = (s) => {
+        logoutBtn.hidden = !(s && s.signedIn);
+        logoutBtn.title = s && s.email ? ((ar ? 'تسجيل الخروج من ' : 'Sign out from ') + s.email) : (ar ? 'تسجيل الخروج' : 'Sign out');
+      };
+      paintLogout(global.CLOUD.status());
+      global.addEventListener('amirix-cloud-status', (e) => paintLogout(e.detail));
+      logoutBtn.addEventListener('click', () => {
+        const message = ar
+          ? 'هل تريد تسجيل الخروج من AMIRIX؟ لن يتم حذف أي بيانات أو سجلات.'
+          : 'Sign out of AMIRIX? No data or records will be deleted.';
+        const confirmed = global.confirm(message);
+        if (!confirmed) return;
+        global.CLOUD.signOut();
+        location.hash = '#dashboard';
+        location.reload();
+      });
+    }
+
     filterNavByRole();
 
     await loadAll();
