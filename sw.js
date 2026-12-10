@@ -6,7 +6,7 @@
    ========================================================================= */
 'use strict';
 
-const CACHE = 'amirix-v84-logout';
+const CACHE = 'amirix-v85-sync-fast';
 
 const PRECACHE = [
   './',
@@ -22,10 +22,10 @@ const PRECACHE = [
   './assets/fonts/cairo-latin.woff2',
   './assets/fonts/cairo-latin-ext.woff2',
   './js/calculations.js?v=v81-upgrade',
-  './js/cloud-config.js?v=v81-upgrade',
+  './js/cloud-config.js?v=v85-sync-fast',
   './js/database.js?v=v81-upgrade',
   './js/permissions.js?v=v81-upgrade',
-  './js/cloud.js?v=v82-login-compact',
+  './js/cloud.js?v=v85-sync-fast',
   './js/ui.js?v=v81-upgrade',
   './js/table-filters.js?v=v81-upgrade',
   './js/transactions.js?v=v81-upgrade',
