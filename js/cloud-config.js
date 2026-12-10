@@ -9,5 +9,5 @@ window.AMIRIX_CLOUD = {
   url: 'https://lxlzfykuhijcxcajrdad.supabase.co',
   key: 'sb_publishable_yJRr_pKH-c_3Twk-mdAttQ_Bpo5GT4L',
   /* how often to look for other people's changes, in milliseconds */
-  pollMs: 45000
+  pollMs: 10000
 };
