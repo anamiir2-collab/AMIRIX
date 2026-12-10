@@ -6,7 +6,7 @@
    ========================================================================= */
 'use strict';
 
-const CACHE = 'amirix-v82-login-compact';
+const CACHE = 'amirix-v83-unified-backup';
 
 const PRECACHE = [
   './',
@@ -47,7 +47,7 @@ const PRECACHE = [
   './js/reservations-print.js?v=v81-upgrade',
   './js/customer-profiles.js?v=v81-upgrade',
   './js/reports.js?v=v81-upgrade',
-  './js/backup.js?v=v81-upgrade',
+  './js/backup.js?v=v83-unified-backup',
   './vendor/xlsx.full.min.js',
   './vendor/chart.umd.min.js',
   './assets/icons/icon-192.png',
