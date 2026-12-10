@@ -255,6 +255,7 @@
     'addtx': 'addtx', 'purchase-form': 'purchaseForm', 'purchase-details': 'purchaseDetails',
     'purchases-reports': 'purchaseReports', 'rolls': 'rollsRoute',
     'daily-production': 'dailyProduction', 'monthly-loading': 'monthlyLoading',
+    'user-management': 'userManagement', 'data-migration': 'dataMigration',
     'quality-issues': 'qualityIssues', 'audit': 'auditLog',
   };
   function routeTitle(route) {
@@ -1322,20 +1323,37 @@
     }
     stockTotal = global.CALC.round6(stockTotal);
     weightTotal = global.CALC.round6(weightTotal);
-    const nProduction = buildGroups(tx.filter((r) => (Number(r.addQty) || 0) > 0 && r.source !== 'reels')).length;
-    const nReelMovements = tx.filter((r) => r.source === 'reels').length;
-    /* أذون التطبيق (مسودات + معتمدة) + الأذون المشتقة من الحركات */
+    /* v80: أذون التطبيق (مسودات + معتمدة) — عدّاد التنبيه فقط عند وجود مسودات */
     const vouchers = App.collectVouchers(tx, App.state.permits);
-    const nDocs = vouchers.filter((v) => v.status === 'approved').length;
     const nDrafts = vouchers.filter((v) => v.status === 'draft').length;
     const I = global.UI.ICON;
+    /* v80: إنتاج اليوم/الشهر وعدد البكر المنتجة — من الحركات الفعلية فقط
+       (مصدر الإنتاج الوحيد هو تسجيل البكر: source === 'reels') */
+    const today0 = todayISO();
+    const month0 = today0.slice(0, 7);
+    let prodToday = 0, prodMonth = 0, reelsToday = 0, reelsMonth = 0, outMonth = 0;
+    for (const r of tx) {
+      const d = String(r.date || '');
+      const add = Number(r.addQty) || 0;
+      const out = Number(r.outQty) || 0;
+      if (d === today0) { prodToday += add; if (r.source === 'reels') reelsToday++; }
+      if (d.slice(0, 7) === month0) {
+        prodMonth += add; outMonth += out;
+        if (r.source === 'reels') reelsMonth++;
+      }
+    }
+    prodToday = global.CALC.round6(prodToday);
+    prodMonth = global.CALC.round6(prodMonth);
+    outMonth = global.CALC.round6(outMonth);
     const cards = [
       { icon: I.balance, num: fmtNum(stockTotal), label: `${t('totalBalance')} (${t('rolls')})`, accent: 'green' },
       { icon: I.products, num: fmtNum(products.length), label: t('totalProducts'), accent: 'teal' },
-      { icon: I.countAdd, num: fmtNum(nProduction + nReelMovements), label: lang ? 'حركات الإنتاج (منها البكر المسجلة)' : 'Production movements', accent: 'teal' },
-      { icon: I.countOut, num: fmtNum(nDocs + nDrafts), label: `${t('countOut')} (${lang ? 'معتمدة' : 'approved'}${nDrafts ? ` + ${fmtNum(nDrafts)} ${lang ? 'مسودة' : 'drafts'}` : ''})`, accent: 'amber' },
-      { icon: I.add, num: fmtNum(g.add), label: lang ? 'إجمالي الإضافات للإنتاج' : 'Total production additions', accent: 'green' },
+      { icon: I.add, num: fmtNum(prodToday), label: t('prodToday'), accent: 'teal' },
+      { icon: I.add, num: fmtNum(prodMonth), label: t('prodMonth'), accent: 'green' },
+      { icon: I.countAdd, num: fmtNum(reelsToday ? reelsToday + ' / ' + reelsMonth : reelsMonth), label: t('reelsProduced') + ` (${lang ? 'اليوم/الشهر' : 'today/month'})`, accent: 'teal' },
+      { icon: I.countOut, num: fmtNum(outMonth), label: `${lang ? 'صرف الشهر' : 'Issued this month'}`, accent: 'amber' },
       { icon: I.out, num: fmtNum(g.out), label: lang ? 'إجمالي الصرف للعملاء' : 'Total customer withdrawals', accent: 'amber' },
+      { icon: I.add, num: outMonth > 0 ? fmtNum(Math.round((outMonth / Math.max(prodMonth, 1)) * 100) + '%') : '—', label: t('kpiEfficiency'), accent: 'green' },
     ];
     /* إحصاءات الرولات والبكر (متتبعة فقط) */
     global.DB.getAll('reels').then((reels) => {
@@ -1395,6 +1413,7 @@
         </div>
       </div>
       <div class="card weight-line" id="dash-reels-line"></div>
+      <div class="card weight-line" id="dash-resv-line" hidden></div>
       <div class="stats-grid">
         ${cards.map((c) => `<div class="stat-card accent-${c.accent}">
           <div class="stat-icon">${c.icon}</div>
@@ -1403,13 +1422,25 @@
         </div>`).join('')}
       </div>
       <div class="card weight-line">${lang ? 'إجمالي وزن الرصيد التقديري' : 'Estimated stock weight'}: <strong>${fmtNum(weightTotal, 2)}</strong> ${t('kg')} <span class="muted">(${lang ? 'المقاس × الرصيد ×' : 'size × balance ×'} ${App.state.settings.weightFactor})</span></div>
+      ${nDrafts ? `<div class="card notice-card low-stock-card"><strong>${lang ? 'أذون صرف بمسودة بانتظار الاعتماد' : 'Draft permits awaiting approval'}: ${fmtNum(nDrafts)}</strong><button class="link-btn" data-nav="issuedocs">${lang ? 'فتح أذون الصرف' : 'Open permits'}</button></div>` : ''}
       ${low.length ? `<div class="card notice-card low-stock-card">
-        <strong>${t('lowStock')}: ${fmtNum(low.length)}</strong>
+        <strong>${t('stockAlerts')} — ${t('lowStock')}: ${fmtNum(low.length)}</strong>
         <div class="small muted">${low.slice(0, 5).map((r) =>
           `${esc(productFamily(r.quality))} ${r.gsm == null ? '—' : fmtNum(r.gsm)}g / وزن ${r.weight == null ? '—' : fmtNum(r.weight)} / ${r.size == null ? '—' : fmtNum(r.size)} → ${fmtNum(r.net)}`).join(' · ')}${low.length > 5 ? ' …' : ''}</div>
       </div>` : ''}
       <div class="dash-grid">
-        <div class="card chart-card"><h3>${t('monthlyMovement')}</h3><div class="chart-box"><canvas id="chart-monthly"></canvas></div></div>
+        <div class="card chart-card">
+          <div class="card-head-row"><h3>${t('monthlyMovement')}</h3>
+            <div class="chart-period" id="chart-period" role="group" aria-label="${t('period')}">
+              <button type="button" data-p="d7">${t('last7')}</button>
+              <button type="button" data-p="d30">${t('last30')}</button>
+              <button type="button" data-p="d90">${t('last90')}</button>
+              <button type="button" data-p="m12" class="on">${t('thisYear')}</button>
+              <button type="button" data-p="all">${t('allTime')}</button>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chart-monthly"></canvas></div>
+        </div>
         <div class="card chart-card"><h3>${t('topProducts')}</h3><div class="chart-box"><canvas id="chart-top"></canvas></div></div>
       </div>
       <div class="grid-2">
@@ -1423,25 +1454,11 @@
           </table>
         </div>
         <div class="card">
-          <div class="card-head-row"><h3>${t('recentTx')}</h3>
-            <button class="link-btn" data-nav="history">${t('viewAll')}</button></div>
-          <div class="table-wrap"><table class="data-table">
-            <thead><tr><th>${t('date')}</th><th>${t('quality')}</th><th>${t('gsm')}</th><th>${t('size')}</th><th>${t('customer')}</th><th class="num">${t('addQty')}</th><th class="num">${t('outQty')}</th></tr></thead>
-            <tbody>${recentRows(tx)}</tbody>
-          </table></div>
+          <div class="card-head-row"><h3>${t('lastOps')}</h3>
+            <button class="link-btn" data-nav="audit">${t('viewAll')}</button></div>
+          <div id="dash-ops" class="dash-ops"><div class="spinner"></div></div>
         </div>
       </div>`;
-
-    function recentRows(list) {
-      const sorted = list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.id || 0) - (a.id || 0))).slice(0, 8);
-      if (!sorted.length) return `<tr><td colspan="7" class="empty">${esc(t('emptyState'))}</td></tr>`;
-      return sorted.map((r) => `<tr>
-        <td>${fmtDate(r.date)}</td><td>${esc(productFamily(r.quality))}</td>
-        <td>${r.gsm == null ? '—' : fmtNum(r.gsm)}</td><td>${r.size == null ? '—' : fmtNum(r.size)}</td>
-        <td>${esc(canonicalCustomer(r.customer) || '')}</td>
-        <td class="num pos">${r.addQty ? fmtNum(r.addQty) : ''}</td>
-        <td class="num neg">${r.outQty ? fmtNum(r.outQty) : ''}</td></tr>`).join('');
-    }
 
     host.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.nav)));
     const imp = host.querySelector('#btn-import-dash');
@@ -1451,46 +1468,99 @@
       navigate('reels-add');
     });
 
-    drawCharts(host);
+    /* v80: حجوزات العملاء — من بيانات الحجوزات الفعلية (LocalStorage المستقل) */
+    const resvLine = host.querySelector('#dash-resv-line');
+    try {
+      const rv = App.getCustomerReservationData ? App.getCustomerReservationData() : null;
+      if (resvLine && rv) {
+        const active = rv.reservations.filter((r) => !r.cancelled && r.items.some((it) => it.remaining > 0));
+        const remaining = active.reduce((s, r) => s + r.items.reduce((s2, it) => s2 + (it.remaining || 0), 0), 0);
+        resvLine.hidden = false;
+        resvLine.innerHTML = `${lang ? 'حجوزات العملاء النشطة' : 'Active reservations'}: <strong>${fmtNum(active.length)}</strong> — ${lang ? 'بكر متبقية' : 'reels remaining'}: <strong>${fmtNum(remaining)}</strong> <button class="link-btn" data-nav="reservations">${t('viewAll')}</button>`;
+      }
+    } catch (e) { /* قسم الحجوزات غير مهيأ بعد — لا يعطّل اللوحة */ }
+
+    /* v80: آخر العمليات — من سجل التدقيق المحلي الفعلي */
+    const opsBox = host.querySelector('#dash-ops');
+    if (opsBox) {
+      global.DB.getAudit(8).then((rows) => {
+        if (!rows || !rows.length) { opsBox.innerHTML = `<div class="empty small">${esc(lang ? 'لا عمليات مسجلة بعد' : 'No operations yet')}</div>`; return; }
+        const ACT = { add: '+', edit: '±', del: '−' };
+        opsBox.innerHTML = `<ul class="ops-list">${rows.map((r) => `<li>
+          <span class="ops-ic">${ACT[r.action] || '·'}</span>
+          <span class="ops-txt">${esc(r.details || (r.entity + ' ' + (r.action || '')))}</span>
+          <span class="ops-at muted small">${esc(r.at ? new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')}</span>
+        </li>`).join('')}</ul>`;
+      }).catch(() => { opsBox.innerHTML = ''; });
+    }
+
+    /* v80: محدد فترة الرسم البياني — يأخذ النطاق المختار ثم يعيد رسم الرسم فقط */
+    const periodBox = host.querySelector('#chart-period');
+    if (periodBox) {
+      periodBox.querySelectorAll('button[data-p]').forEach((b) => {
+        b.addEventListener('click', () => {
+          periodBox.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+          drawCharts(host, b.dataset.p);
+        });
+      });
+    }
+
+    drawCharts(host, 'm12');
   }
 
   /* charts are (re)created on every render → destroy previous instances to
      avoid leaking canvas contexts and animation frames */
   const _charts = { monthly: null, top: null };
-  function drawCharts(host) {
+  function drawCharts(host, period) {
     if (!global.Chart) return;
     /* ألوان الرسوم من الهوية الهادئة نفسها: أساسي + تحذير هادئ + نصوص ثانوية */
     const dark = document.documentElement.dataset.theme === 'dark';
     const tick = dark ? '#9FB3AE' : '#788783';
-    const gridColor = 'rgba(120, 135, 131, .14)';
+    const gridColor = dark ? 'rgba(159, 179, 174, .18)' : 'rgba(120, 135, 131, .14)';
     global.Chart.defaults.font.family = "'Cairo', 'Segoe UI', system-ui, sans-serif";
-    const months = {};
+    /* v80: التجميع حسب الفترة المختارة — أيام (d7/d30/d90) أو أشهر (m12/all).
+       البيانات من الحركات الفعلية فقط، بلا أي أعداد تجريبية. */
+    period = period || 'm12';
+    const daily = period.charAt(0) === 'd';
+    const days = daily ? Number(period.slice(1)) || 30 : 0;
+    const buckets = {};
+    const today0 = todayISO();
+    const cutoff = daily
+      ? (() => { const d = new Date(today0 + 'T00:00:00'); d.setDate(d.getDate() - (days - 1)); return d.toISOString().slice(0, 10); })()
+      : '';
     for (const r of App.state.transactions) {
       if (!r.date) continue;
-      const m = r.date.slice(0, 7);
-      months[m] = months[m] || { a: 0, o: 0 };
-      months[m].a += Number(r.addQty) || 0;
-      months[m].o += Number(r.outQty) || 0;
+      if (daily && r.date < cutoff) continue;
+      const k = daily ? r.date : r.date.slice(0, 7);
+      buckets[k] = buckets[k] || { a: 0, o: 0 };
+      buckets[k].a += Number(r.addQty) || 0;
+      buckets[k].o += Number(r.outQty) || 0;
     }
-    const keys = Object.keys(months).sort().slice(-12);
+    let keys = Object.keys(buckets).sort();
+    if (daily) { keys = keys.slice(-days); }
+    else if (period === 'm12') { keys = keys.slice(-12); }
+    const labels = keys.map((k) => daily
+      ? (k.slice(8, 10) + '/' + k.slice(5, 7))
+      : (k.slice(0, 4) + '/' + k.slice(5, 7)));
     const monthlyCanvas = host.querySelector('#chart-monthly');
     if (monthlyCanvas && keys.length) {
       if (_charts.monthly) { _charts.monthly.destroy(); _charts.monthly = null; }
       _charts.monthly = new global.Chart(monthlyCanvas.getContext('2d'), {
         type: 'bar',
         data: {
-          labels: keys.map((k) => k.slice(0, 4) + '/' + k.slice(5, 7)),
+          labels: labels,
           datasets: [
-            { label: t('add'), data: keys.map((k) => months[k].a), backgroundColor: '#285E59', borderRadius: 5, maxBarThickness: 26 },
-            { label: t('out'), data: keys.map((k) => months[k].o), backgroundColor: '#C08A3E', borderRadius: 5, maxBarThickness: 26 },
+            { label: t('add'), data: keys.map((k) => global.CALC.round6(buckets[k].a)), backgroundColor: '#285E59', borderRadius: daily ? 3 : 5, maxBarThickness: daily ? 14 : 26 },
+            { label: t('out'), data: keys.map((k) => global.CALC.round6(buckets[k].o)), backgroundColor: '#C08A3E', borderRadius: daily ? 3 : 5, maxBarThickness: daily ? 14 : 26 },
           ],
         },
         options: {
           responsive: true, maintainAspectRatio: false,
           plugins: { legend: { labels: { color: tick, boxWidth: 10, font: { size: 11 } } } },
           scales: {
-            x: { ticks: { color: tick, font: { size: 10 } }, grid: { display: false } },
-            y: { ticks: { color: tick, font: { size: 10 } }, grid: { color: gridColor } },
+            x: { ticks: { color: tick, font: { size: 10 }, maxRotation: daily ? 90 : 0, autoSkip: true, maxTicksLimit: daily ? 16 : 14 }, grid: { display: false } },
+            y: { ticks: { color: tick, font: { size: 10 } }, grid: { color: gridColor }, beginAtZero: true },
           },
         },
       });
@@ -1818,6 +1888,64 @@
         paintToggle();
       });
     }
+    /* v80: الوضع الداكن/الفاتح — تفضيل محفوظ محليًا (مفتاح جديد مستقل عن بيانات
+       النظام) مع احترام تفضيل النظام عند أول استخدام، وتبديل فوري بلا إعادة تحميل */
+    const themeBtn = document.getElementById('theme-toggle');
+    if (themeBtn) {
+      const applyTheme = (mode) => {
+        document.documentElement.dataset.theme = mode;
+        try { localStorage.setItem('amirix_theme', mode); } catch (e) { /* وضع خاص */ }
+        themeBtn.textContent = mode === 'dark' ? '☀' : '☾';
+        themeBtn.title = mode === 'dark' ? t('lightMode') : t('darkMode');
+        themeBtn.setAttribute('aria-label', themeBtn.title);
+      };
+      let mode = null;
+      try { mode = localStorage.getItem('amirix_theme'); } catch (e) { /* وضع خاص */ }
+      if (mode !== 'dark' && mode !== 'light') {
+        mode = (global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      }
+      applyTheme(mode);
+      themeBtn.addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        /* ألوان الرسوم البيانية تُقرأ من الوضع الحالي — إعادة رسم اللوحة الحالية */
+        if (currentRoute === 'dashboard') navigate('dashboard');
+      });
+    }
+
+    /* v80: شريحة حالة المزامنة السحابية — حالة الحساب وعدد العمليات المعلقة
+       وآخر مزامنة وأخطاء المزامنة (تُبث من cloud.js عبر حدث amirix-cloud-status).
+       النقر عليها يطلب مزامنة فورية. عرض فقط — لا منطق مزامنة في الواجهة. */
+    const syncChip = document.getElementById('topbar-sync');
+    if (syncChip && global.CLOUD && global.CLOUD.configured) {
+      syncChip.hidden = false;
+      const paintSync = (s) => {
+        if (!s || !s.signedIn) {
+          syncChip.textContent = '☁✕';
+          syncChip.classList.add('is-off');
+          syncChip.classList.remove('is-syncing');
+          syncChip.title = ar ? 'غير مسجّل للسحابة — دخولك يفعّل المزامنة' : 'Not signed in to the cloud';
+          return;
+        }
+        syncChip.classList.remove('is-off');
+        syncChip.classList.toggle('is-syncing', !!s.syncing);
+        const pend = Number(s.pending) || 0;
+        syncChip.textContent = s.syncing ? '◌' : (pend ? '☁' + pend : '☁✓');
+        const last = s.lastSync ? new Date(s.lastSync).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
+        let title = (s.syncing ? (ar ? 'المزامنة جارية…' : 'Sync running…') : ((ar ? 'آخر مزامنة: ' : 'Last sync: ') + last));
+        if (pend) title += '\n' + pend + ' ' + t('pendingOps');
+        if (s.error && s.error !== 'offline') title += '\n⚠ ' + s.error;
+        if (!navigator.onLine) title += '\n' + t('offline');
+        syncChip.title = title;
+      };
+      paintSync(global.CLOUD.status());
+      global.addEventListener('amirix-cloud-status', (e) => paintSync(e.detail));
+      syncChip.addEventListener('click', () => {
+        global.CLOUD.syncNow();
+        toast(ar ? 'تم طلب مزامنة فورية' : 'Sync requested', 'info');
+      });
+    }
+
     filterNavByRole();
 
     await loadAll();

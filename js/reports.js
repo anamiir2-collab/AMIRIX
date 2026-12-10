@@ -33,6 +33,7 @@
     { id: 'product', icon: '📋', name: 'تقرير حركة صنف معين', en: 'Product movement report' },
     { id: 'customer', icon: '👤', name: 'تقرير حركة عميل معين', en: 'Customer movement report' },
     { id: 'period', icon: '🗓', name: 'تقرير حركة المخزن خلال فترة محددة', en: 'Period movement report' },
+    { id: 'quality', icon: '⚠', name: 'تقرير مشاكل الجودة', en: 'Quality issues report' },
   ];
 
   /* ---------------- view ---------------- */
@@ -55,10 +56,13 @@
     let current = 'warehouse';
     let lastModel = null; // { headers, rows, totals, title, subtitle, openingClosing, summary, cards }
     /* بيانات الرولات والبكر للتقرير المخصص — تُحمّل مسبقًا */
-    let rollsData = [], reelsData = [];
-    Promise.all([global.DB.getAll('rolls'), global.DB.getAll('reels')]).then(([rr, ee]) => {
-      rollsData = rr; reelsData = ee;
-      if (current === 'rolls') build();
+    let rollsData = [], reelsData = [], qualityData = [];
+    Promise.all([global.DB.getAll('rolls'), global.DB.getAll('reels'), global.DB.getAll('qualityissues')]).then(([rr, ee, qq]) => {
+      /* إن غادر المستخدم شاشة التقارير قبل اكتمال التحميل فلا تجدد البناء
+         (كتابة DOM على شاشة مغادرة تكسر العرض الجديد) */
+      if (!host.querySelector('#rep-filters')) return;
+      rollsData = rr; reelsData = ee; qualityData = qq || [];
+      if (current === 'rolls' || current === 'quality') build();
     }).catch(() => {});
 
     host.querySelectorAll('.report-card').forEach((b) => b.addEventListener('click', () => {
@@ -89,6 +93,7 @@
         product: ['from', 'to', 'productCombo'],
         customer: ['from', 'to', 'customer'],
         period: ['from', 'to', 'product', 'gsm', 'size', 'customer', 'type'],
+        quality: ['from', 'to'],
       }[current];
       const F = host.querySelector('#rep-filters');
       F.innerHTML = '';
@@ -433,6 +438,34 @@
           headers: [t('date'), t('type'), t('quality'), t('gsm'), t('size'), t('customer'), t('permit'), t('addQty'), t('outQty'), t('settlement')],
           rows: rows.map((r) => [fmtDate(r.date), (Number(r.addQty) || 0) > 0 ? t('add') : t('out'), familyOf(r.quality), fmtNum(r.gsm), fmtNum(r.size), App.canonicalCustomer(r.customer) || '', r.permitNo || '', r.addQty ? fmtNum(r.addQty) : '', r.outQty ? fmtNum(r.outQty) : '', r.settlement || '']),
           totalsRow: [lang() ? 'الإجمالي' : 'Total', `${fmtNum(rows.length)} ${lang() ? 'حركة' : 'rows'}`, '', '', '', '', '', fmtNum(addSum), fmtNum(outSum), ''],
+        };
+      } else if (current === 'quality') {
+        /* تقرير مشاكل الجودة (v80): من سجل qualityissues الفعلي — تاريخ،
+           صنف، جرام، مقاس، عدد البكر، نوع المشكلة، الشركة المتحملة، ملاحظات.
+           لا علاقة له بالمخزون ولا يخصم أي كمية (نفس قواعد القسم). */
+        const list = qualityData.filter((x) => (!from || (x.date || '') >= from) && (!to || (x.date || '') <= to));
+        list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+        const totalQty = global.CALC.round6(list.reduce((s, x) => s + (Number(x.qty) || 0), 0));
+        const byCompany = new Map(), byProblem = new Map();
+        for (const x of list) {
+          const c = String(x.company || (lang() ? 'غير محدد' : 'unspecified')).trim();
+          byCompany.set(c, (byCompany.get(c) || 0) + (Number(x.qty) || 0));
+          const p = String(x.problem || '—');
+          byProblem.set(p, (byProblem.get(p) || 0) + 1);
+        }
+        const compSummary = [...byCompany].sort((a, b) => a[0].localeCompare(b[0], 'ar')).map(([n, v]) => `${n}: ${fmtNum(v)}`).join(' — ');
+        const problemSummary = [...byProblem].map(([p, n]) => `${p} (${fmtNum(n)})`).join(' — ');
+        model = {
+          title,
+          subtitle: [fmtSubtitle(), `${t('from')}: ${from ? fmtDate(from) : '—'}   ${t('to')}: ${to ? fmtDate(to) : '—'}`],
+          summary: [
+            `${lang() ? 'عدد البنود' : 'Items'}: ${fmtNum(list.length)} — ${lang() ? 'إجمالي عدد البكر' : 'Total reels'}: ${fmtNum(totalQty)}`,
+            `${lang() ? 'أنواع المشاكل' : 'Problem types'}: ${problemSummary || '—'}`,
+            `${lang() ? 'الشركات المتحملة' : 'Responsible companies'}: ${compSummary || '—'}`,
+          ],
+          headers: [t('date'), lang() ? 'الصنف' : 'Quality', t('gsm'), t('size'), lang() ? 'عدد البكر' : 'Reels', lang() ? 'المشكلة' : 'Problem', lang() ? 'الشركة المتحملة' : 'Company', lang() ? 'ملاحظات' : 'Notes'],
+          rows: list.map((x) => [fmtDate(x.date), x.quality || '—', fmtNum(x.gram), fmtNum(x.size), fmtNum(x.qty), x.problem || '—', x.company || '—', x.notes || '—']),
+          totalsRow: [lang() ? 'الإجمالي' : 'Total', '', '', '', fmtNum(totalQty), '', '', ''],
         };
       }
 

@@ -1,0 +1,5 @@
+# AMIRIX Supabase project configuration (v80)
+project_id = "amirix"
+
+[functions.amirix-user-admin]
+verify_jwt = true

@@ -46,6 +46,17 @@
     'audit', 'settings'
   ];
 
+  /* v80 (from reviewed PR #1, fixed): warehouse accounts only synchronize the
+     operational data their RLS policies permit. Raw transactions are never
+     downloaded to keeper devices; their stock comes from the protected
+     aggregate RPC (amirix_stock_balances) below. */
+  const storesForRole = () => state.role === 'warehouse'
+    ? ['products', 'permits', 'settings']
+    : STORES.slice();
+  const canPushStore = (store) => state.role === 'warehouse'
+    ? store === 'permits'
+    : STORES.indexOf(store) !== -1;
+
   /* settings keys that belong to one device and must never be replicated */
   const LOCAL_SETTING_KEYS = new Set(['session', 'cloudConfig', 'lastImport']);
   const isLocalSetting = (key) => LOCAL_SETTING_KEYS.has(key) || String(key).indexOf('syncCursor:') === 0;
@@ -55,6 +66,7 @@
     signedIn: false,
     role: null,
     email: null,
+    fullName: null,
     syncing: false,
     lastSync: null,
     pending: 0,
@@ -65,6 +77,16 @@
   let timer = null;
   let writeTimer = null;
   let syncInFlight = null;
+  /* v80: حلقة أخطاء المزامنة الأخيرة — تُعرض في شريحة المزامنة وشاشة الترحيل
+     وتُحفظ في إعدادات قاعدة البيانات المحلية فقط (بلا أسرار ولا بيانات تشغيل) */
+  const ERROR_LOG_MAX = 30;
+  let errorLog = [];
+  function pushError(message) {
+    if (!message || message === 'offline') return;
+    errorLog.unshift({ at: new Date().toISOString(), message: String(message).slice(0, 300) });
+    if (errorLog.length > ERROR_LOG_MAX) errorLog.length = ERROR_LOG_MAX;
+    try { global.DB.setSetting('syncErrorLog', errorLog); } catch (e) { /* لا حاجة لإيقاف المزامنة */ }
+  }
 
   /* ---------------------------------------------------------------- state */
   function emit() {
@@ -80,10 +102,20 @@
     try { session = JSON.parse(global.localStorage.getItem(LS_SESSION) || 'null'); } catch (e) { session = null; }
     let profile = null;
     try { profile = JSON.parse(global.localStorage.getItem(LS_PROFILE) || 'null'); } catch (e) { profile = null; }
-    if (session && profile) {
+    /* v80 (PR#1 fix): cached profiles of inactive/unknown roles never restore
+       a signed-in state — the gate asks again and the cloud decides. */
+    if (session && profile && profile.active !== false && ['admin', 'warehouse'].indexOf(profile.role) !== -1) {
       state.signedIn = true;
-      state.role = profile.role || null;
+      state.role = profile.role;
       state.email = profile.email || session.email || null;
+      state.fullName = profile.full_name || profile.fullName || state.email;
+      if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({
+        role: state.role, email: state.email, fullName: state.fullName,
+        userId: session.user_id, active: true
+      });
+    } else if (session || profile) {
+      saveSession(null);
+      saveProfile(null);
     }
   }
   function saveSession(next) {
@@ -171,7 +203,7 @@
     if (!session || !session.user_id) throw new Error('no user');
     const rows = await rest('amirix_profiles?select=role,email,full_name,active&user_id=eq.' + encodeURIComponent(session.user_id));
     const row = rows && rows[0];
-    if (!row || row.active === false) {
+    if (!row || row.active === false || ['admin', 'warehouse'].indexOf(row.role) === -1) {
       const err = new Error(row ? 'account is not active' : 'no profile for this login');
       err.code = 'NO_PROFILE';
       throw err;
@@ -179,6 +211,7 @@
     saveProfile({ role: row.role, email: row.email, full_name: row.full_name });
     state.role = row.role;
     state.email = row.email;
+    state.fullName = row.full_name || row.email;
     state.signedIn = true;
     return row.role;
   }
@@ -203,6 +236,7 @@
     state.signedIn = false;
     state.role = null;
     state.email = null;
+    state.fullName = null;
     if (timer) { clearInterval(timer); timer = null; }
     emit();
     if (global.PERM && global.PERM.setProfile) global.PERM.setProfile(null);
@@ -266,16 +300,24 @@
 
   function buildRow(store, record, entry) {
     const typed = (TYPED[store] || (() => ({})))(record || {});
+    /* v80 (PR#1): audit rows are append-only facts with their own timestamp
+       column; settings replicate by their stable key, not a random sid. */
+    if (store === 'audit') {
+      return { sid: entry.sid, payload: record || {}, at: entry.at || (record && record.at) || new Date().toISOString() };
+    }
+    if (store === 'settings') {
+      return {
+        key: record && record.key != null ? String(record.key) : entry.sid,
+        value: record ? record.value : null,
+        updated_at: entry.at || new Date().toISOString()
+      };
+    }
     const row = Object.assign({
       sid: entry.sid,
       payload: record || {},
       updated_at: entry.at || new Date().toISOString(),
       deleted: false
     }, typed);
-    if (store === 'settings') {
-      row.key = record && record.key != null ? String(record.key) : entry.sid;
-      row.value = record ? record.value : null;
-    }
     if (store === 'purchases' || store === 'supreturns') {
       row.supplier_sid = (record && record.__supplier_sid) || null;
     }
@@ -285,13 +327,16 @@
   /* ------------------------------------------------------------- pushing */
   async function push() {
     if (!global.DB || !global.DB.outboxList) return 0;
-    const entries = await global.DB.outboxList(PUSH_BATCH);
-    if (!entries || !entries.length) return 0;
+    /* v80: every queued entry is filtered by what this role may replicate —
+       a keeper device keeps its non-permitted outbox rows pending offline
+       instead of pushing them (they drain if an admin signs in later). */
+    const queued = await global.DB.outboxList(state.role === 'warehouse' ? 2000 : PUSH_BATCH);
+    const entries = (queued || []).filter((entry) => canPushStore(entry.store)).slice(0, PUSH_BATCH);
+    if (!entries.length) return 0;
 
     const done = [];
     for (const entry of entries) {
       try {
-        if (STORES.indexOf(entry.store) === -1) { done.push(entry.id); continue; }
         if (entry.store === 'settings') {
           const settingKey = (entry.payload && entry.payload.key != null) ? String(entry.payload.key) : String(entry.sid);
           if (isLocalSetting(settingKey)) { done.push(entry.id); continue; }
@@ -300,6 +345,8 @@
         if (entry.op === 'delete') {
           if (entry.store === 'settings') {
             await rest(tableFor('settings') + '?key=eq.' + encodeURIComponent(entry.sid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+          } else if (entry.store === 'audit') {
+            await rest(tableFor('audit') + '?sid=eq.' + encodeURIComponent(entry.sid), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
           } else {
             await rest(tableFor(entry.store) + '?sid=eq.' + encodeURIComponent(entry.sid), {
               method: 'PATCH',
@@ -338,8 +385,12 @@
     const cursor = await global.DB.getSetting(CURSOR_KEY(store), '1970-01-01T00:00:00.000Z');
     const select = store === 'settings'
       ? 'select=key,value,updated_at'
-      : 'select=sid,payload,updated_at,deleted,supplier_sid';
-    const orderCol = 'updated_at';
+      : store === 'audit'
+        ? 'select=sid,payload,at'
+        : (store === 'purchases' || store === 'supreturns')
+          ? 'select=sid,payload,updated_at,deleted,supplier_sid'
+          : 'select=sid,payload,updated_at,deleted';
+    const orderCol = store === 'audit' ? 'at' : 'updated_at';
     const rows = await rest(tableFor(store) + '?' + select + '&' + orderCol + '=gt.' + encodeURIComponent(cursor) +
       '&order=' + orderCol + '.asc&limit=' + PULL_LIMIT);
     if (!rows || !rows.length) return 0;
@@ -348,7 +399,7 @@
     const pending = new Set(((await global.DB.outboxList(2000)) || []).map((e) => e.id));
     const incoming = [];
     for (const row of rows) {
-      if (row.updated_at) last = row.updated_at;
+      if (row[orderCol]) last = row[orderCol];
       const sid = store === 'settings' ? String(row.key) : row.sid;
       if (store === 'settings' && isLocalSetting(sid)) continue;
       if (pending.has(store + '|' + sid)) continue;   /* local change has not been pushed yet */
@@ -375,6 +426,27 @@
     return rows.length;
   }
 
+  /* v80 (PR#1): keeper devices hold no raw transactions — the warehouse
+     balances come from the SECURITY DEFINER aggregate RPC instead, stored
+     in the local stockview store that the inventory screen reads. */
+  async function pullStockView() {
+    const rows = await rest('rpc/amirix_stock_balances', { method: 'POST', body: {} });
+    const stamp = new Date().toISOString();
+    const items = (rows || []).map((r) => ({
+      record: {
+        key: [r.quality || '', r.gsm || '', r.size || ''].join('|'),
+        quality: r.quality, gsm: r.gsm, size: r.size,
+        add: Number(r.add_qty) || 0,
+        out: Number(r.out_qty) || 0,
+        net: (Number(r.add_qty) || 0) - (Number(r.out_qty) || 0),
+        updatedAt: stamp
+      }
+    }));
+    await global.DB.clear('stockview');
+    if (items.length) await global.DB.applyRemote('stockview', items);
+    return items.length;
+  }
+
   /* ---------------------------------------------------------------- sync */
   async function runSync() {
     if (!CFG || !state.signedIn || state.syncing) return state;
@@ -385,12 +457,19 @@
     try {
       let pushed = 0;
       do { pushed = await push(); } while (pushed >= PUSH_BATCH);
-      for (const store of STORES) {
-        try { await pullStore(store); } catch (e) { state.error = (store + ': ' + (e.message || e)); }
+      for (const store of storesForRole()) {
+        try { await pullStore(store); } catch (e) {
+          state.error = (store + ': ' + (e.message || e));
+          pushError(state.error);
+        }
+      }
+      if (state.role === 'warehouse') {
+        try { await pullStockView(); } catch (e) { state.error = 'stockview: ' + (e.message || e); pushError(state.error); }
       }
       state.lastSync = new Date().toISOString();
     } catch (err) {
       state.error = err.message || String(err);
+      pushError(state.error);
     } finally {
       state.syncing = false;
       try { state.pending = await global.DB.outboxCount(); } catch (e) { /* ignore */ }
@@ -468,7 +547,7 @@
           const role = await signIn(email, pass);
           if (role === 'none') throw new Error(ar ? 'الحساب موجود لكنه مش متفعّل. كلّم مدير النظام.' : 'This login exists but is not active yet. Ask the admin.');
           wrap.remove();
-          if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: role, email: state.email });
+          if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: role, email: state.email, fullName: state.fullName, userId: session && session.user_id, active: true });
           start();
           resolve(role);
         } catch (err) {
@@ -480,8 +559,46 @@
     });
   }
 
+  /* ------------------------------------------------- admin tooling (v80) */
+  /* مُعرّف مزامنة جديد — نفس صيغة database.js */
+  function newSid() {
+    try { return crypto.randomUUID(); }
+    catch (e) { return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  }
+  /* بناء صف سحابي من سجل محلي — نفس التحويل الذي تستخدمه المزامنة تمامًا
+     (ترجمة العلاقات إلى sid + الأعمدة المطبوعة). يستخدمه معالج الترحيل
+     الأولي حتى يكون الرفع مطابقًا تمامًا لما تفعله المزامنة العادية. */
+  async function buildCloudRow(store, record, sid, at) {
+    const rec = await remapOut(store, record || {});
+    return buildRow(store, rec, { sid: sid || (rec && rec.sid) || newSid(), at: at || (rec && rec.updatedAt) || new Date().toISOString() });
+  }
+
+  /* --------------------------------------------------------- admin users */
+  /* v80: every call goes to the amirix-user-admin Edge Function which verifies
+     the caller's admin role server-side. No service key ever reaches the
+     browser; the browser can only ask, never execute. */
+  async function adminUsers(action, payload) {
+    if (!CFG) throw new Error('Cloud is not configured');
+    const token = await accessToken();
+    const res = await fetch(CFG.url + '/functions/v1/amirix-user-admin', {
+      method: 'POST',
+      headers: {
+        apikey: CFG.key,
+        Authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(Object.assign({}, payload || {}, { action }))
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || data.message || ('HTTP ' + res.status));
+    return data;
+  }
+
   /* --------------------------------------------------------------- public */
   loadStored();
+  if (global.DB && global.DB.getSetting) {
+    global.DB.getSetting('syncErrorLog', []).then((v) => { if (Array.isArray(v)) errorLog = v; }).catch(() => { /* بداية نظيفة */ });
+  }
   global.CLOUD = {
     configured: !!CFG,
     needsGate,
@@ -491,13 +608,19 @@
     start,
     syncNow,
     status,
-    tableFor
+    tableFor,
+    adminUsers,
+    /* v80: أدوات الإدارة والترحيل — إدارة فقط (شاشة المدير) */
+    rest,
+    buildCloudRow,
+    errorLog: () => errorLog.slice(),
+    clearErrorLog: () => { errorLog = []; try { global.DB.setSetting('syncErrorLog', []); } catch (e) { /* تجاهل */ } emit(); }
   };
 
   /* once the shell is ready, keep the queue moving if we already have a session */
   global.addEventListener('load', () => {
     if (!CFG || !state.signedIn) return;
-    if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: state.role, email: state.email });
+    if (global.PERM && global.PERM.setProfile) global.PERM.setProfile({ role: state.role, email: state.email, fullName: state.fullName, userId: session && session.user_id, active: true });
     start();
   });
 })(window);

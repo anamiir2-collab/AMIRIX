@@ -1538,3 +1538,139 @@ body.modal-open { overflow: hidden; }
   .cp-chart-canvas { height: 220px; }
 }
 
+
+/* =====================================================================
+   v80 — الوضع الداكن + شريحة المزامنة + محدد فترة الرسم + آخر العمليات
+   نفس الهوية الصناعية (أخضر بترولي) على خلفيات مساء داكنة هادئة.
+   كل الألوان عبر الـ tokens المركزية — لا ألوان صلبة في المكونات.
+   ===================================================================== */
+html[data-theme="dark"] {
+  --primary: #2AA79F;
+  --primary-dark: #56C9BF;
+  --primary-deep: #0A2328;
+  --side-accent: #56C9BF;
+  --brand-soft: #16302E;
+  --brand-soft-2: #1A3836;
+  --brand-line: #234946;
+
+  --bg: #0D1918;
+  --card: #132322;
+  --surface: #132322;
+  --surface-2: #182C2A;
+  --card-bg: #132322;
+
+  --text: #DDE8E5;
+  --text-2: #9FB3AE;
+  --text-3: #6E837E;
+  --muted: var(--text-2);
+  --muted-color: var(--text-2);
+
+  --line: #243B38;
+  --line-strong: #2F4C48;
+  --border: var(--line);
+  --thead-bg: #182C2A;
+  --thead-text: #9FB3AE;
+  --hover-bg: #1B332F;
+  --zebra-bg: #152725;
+
+  --success: #53B585; --success-soft: #14302A; --success-line: #235842;
+  --warning: #D8A253; --warning-soft: #32291790; --warning-line: #514226;
+  --danger: #D67F7F;  --danger-soft: #301C1C;  --danger-line: #5A3232;
+
+  --green-50: #14302A; --teal-50: #16302E; --amber-50: #322917; --red-50: #301C1C; --gray-50: #182C2A;
+}
+html[data-theme="dark"] body { background: var(--bg); color: var(--text); }
+html[data-theme="dark"] .stat-icon { background: var(--brand-soft); }
+html[data-theme="dark"] img.brand-ic { filter: brightness(1.15); }
+html[data-theme="dark"] .chart-box canvas { color-scheme: dark; }
+
+/* الطباعة تظل فاتحة أبيض/أسود دائمًا — مهما كان وضع العرض */
+@media print {
+  html[data-theme="dark"] {
+    --bg: #fff; --card: #fff; --surface: #fff; --card-bg: #fff; --surface-2: #fff;
+    --text: #111; --text-2: #333; --text-3: #555; --muted: #444; --muted-color: #444;
+    --line: #999; --line-strong: #666; --border: #999;
+    --thead-bg: #f0f0f0; --thead-text: #111; --hover-bg: #fff; --zebra-bg: #fafafa;
+    --primary: #036; --primary-dark: #000;
+  }
+}
+
+/* شريحة حالة المزامنة في الشريط العلوي (زر عرض + طلب مزامنة بالنقر) */
+.sync-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 34px; height: 34px; padding: 0 .55rem;
+  border: 1px solid var(--line); border-radius: var(--radius-full, 999px);
+  background: var(--surface-2); color: var(--primary-dark);
+  font-size: .95rem; font-weight: 700; cursor: pointer; line-height: 1;
+}
+.sync-chip.is-off { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-line); }
+.sync-chip.is-syncing { color: var(--warning); }
+.sync-chip.is-syncing::after {
+  content: ''; width: 8px; height: 8px; margin-inline-start: 5px;
+  border: 2px solid currentColor; border-top-color: transparent;
+  border-radius: 50%; animation: syncspin .8s linear infinite;
+}
+@keyframes syncspin { to { transform: rotate(360deg); } }
+.theme-toggle { font-size: 1.05rem; }
+
+/* محدد فترة الرسم البياني — أزرار مقسمة صغيرة */
+.chart-period { display: inline-flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
+.chart-period button {
+  border: 0; background: transparent; color: var(--text-2);
+  font: 700 var(--fs-xs)/1 var(--font); padding: 5px 9px; border-radius: 7px; cursor: pointer;
+}
+.chart-period button:hover { color: var(--text); background: var(--hover-bg); }
+.chart-period button.on { background: var(--primary); color: #fff; }
+
+/* آخر العمليات في لوحة التحكم */
+.dash-ops { padding: .35rem 0; }
+.ops-list { list-style: none; margin: 0; padding: 0; }
+.ops-list li {
+  display: flex; align-items: baseline; gap: .6rem;
+  padding: .45rem .2rem; border-bottom: 1px dashed var(--line);
+}
+.ops-list li:last-child { border-bottom: 0; }
+.ops-ic {
+  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--brand-soft); color: var(--primary-dark); font-weight: 800; font-size: .85rem;
+}
+.ops-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.ops-at { flex: 0 0 auto; direction: ltr; }
+
+/* شاشة إدارة المستخدمين (v80) */
+.uam-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--gap); align-items: end;
+}
+.uam-pass-row { display: flex; gap: .4rem; }
+.uam-pass-row input { flex: 1; min-width: 0; }
+.uam-actions { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-top: var(--sp-4); }
+.uam-hint { font-size: var(--fs-sm); color: var(--muted); line-height: 1.7; margin-top: var(--sp-2); }
+.uam-status { font-weight: 700; font-size: var(--fs-sm); }
+.uam-status.on { color: var(--success); }
+.uam-status.off { color: var(--warning); }
+
+/* شاشة ترحيل البيانات الأولية (v80) */
+.dm-report { margin: var(--sp-3) 0; }
+.dm-list { list-style: none; margin: 0; padding: 0; }
+.dm-list li { padding: .3rem 0; border-bottom: 1px dashed var(--line); font-size: var(--fs-sm); }
+.dm-list li:last-child { border-bottom: 0; }
+.dm-confirm-row { display: flex; gap: .6rem; align-items: flex-start; flex-direction: row; margin-top: var(--sp-3); font-size: var(--fs-sm); }
+.dm-confirm-row input { margin-top: 3px; }
+.dm-resume { color: var(--warning); font-size: var(--fs-sm); margin-top: var(--sp-2); }
+.dm-warn-row { background: var(--warning-soft); }
+.dm-mini td { padding: .35rem .5rem; font-size: var(--fs-sm); }
+.dm-sync-body .uam-actions { margin-top: 0; }
+
+/* تصحيحات الوضع الداكن للأسطح ذات ألوان صلبة (v81) */
+html[data-theme="dark"] .topbar {
+  background: rgba(19, 35, 34, .94);
+  border-bottom-color: var(--line);
+}
+html[data-theme="dark"] .bottom-nav {
+  background: rgba(19, 35, 34, .96);
+}
+html[data-theme="dark"] .dash-hero {
+  background: linear-gradient(135deg, var(--brand-soft) 0%, var(--surface-2) 58%, var(--card) 100%);
+}
