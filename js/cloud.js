@@ -504,20 +504,34 @@
     state.syncing = true;
     state.error = null;
     emit();
+    let failed = false;
     try {
       let pushed = 0;
-      do { pushed = await push(); } while (pushed >= PUSH_BATCH);
-      for (const store of storesForRole()) {
-        try { await pullStore(store); } catch (e) {
-          state.error = (store + ': ' + (e.message || e));
+      do {
+        pushed = await push();
+        if (state.error) { failed = true; break; }
+      } while (pushed >= PUSH_BATCH);
+
+      if (!failed) {
+        for (const store of storesForRole()) {
+          try { await pullStore(store); } catch (e) {
+            failed = true;
+            state.error = store + ': ' + (e.message || e);
+            pushError(state.error);
+          }
+        }
+      }
+      if (state.role === 'warehouse' && !failed) {
+        try { await pullStockView(); } catch (e) {
+          failed = true;
+          state.error = 'stockview: ' + (e.message || e);
           pushError(state.error);
         }
       }
-      if (state.role === 'warehouse') {
-        try { await pullStockView(); } catch (e) { state.error = 'stockview: ' + (e.message || e); pushError(state.error); }
-      }
-      state.lastSync = new Date().toISOString();
+      /* Never advance the visible success time after a partial/failed cycle. */
+      if (!failed) state.lastSync = new Date().toISOString();
     } catch (err) {
+      failed = true;
       state.error = err.message || String(err);
       pushError(state.error);
     } finally {
