@@ -514,23 +514,22 @@
       const wrap = document.createElement('div');
       wrap.id = 'cloud-gate';
       wrap.setAttribute('dir', ar ? 'rtl' : 'ltr');
-      wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#0b3b39,#087E79);padding:16px';
+      wrap.className = 'amirix-login-overlay';
       wrap.innerHTML =
-        '<form id="cg-form" style="width:100%;max-width:380px;background:#fff;border-radius:16px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.35)">' +
-          '<div style="font:700 20px/1.2 Arial,sans-serif;color:#087E79;margin-bottom:4px">AMIRIX</div>' +
-          '<div style="font:400 13px/1.5 Arial,sans-serif;color:#555;margin-bottom:18px">' +
-            (ar ? 'سجّل الدخول بحسابك للوصول إلى بيانات المصنع المشتركة' : 'Sign in to reach the shared factory data') +
-          '</div>' +
-          '<label style="display:block;font:600 12px Arial,sans-serif;color:#333;margin-bottom:6px">' + (ar ? 'البريد' : 'Email') + '</label>' +
-          '<input id="cg-email" type="email" autocomplete="username" required style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd8d7;border-radius:8px;margin-bottom:12px" value="' + (cached && cached.email ? String(cached.email).replace(/"/g, '') : '') + '">' +
-          '<label style="display:block;font:600 12px Arial,sans-serif;color:#333;margin-bottom:6px">' + (ar ? 'كلمة السر' : 'Password') + '</label>' +
-          '<input id="cg-pass" type="password" autocomplete="current-password" required style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd8d7;border-radius:8px;margin-bottom:14px">' +
-          '<div id="cg-err" style="min-height:18px;font:400 12px Arial,sans-serif;color:#b3261e;margin-bottom:8px"></div>' +
-          '<button id="cg-go" type="submit" style="width:100%;padding:12px;border:0;border-radius:10px;background:#087E79;color:#fff;font:700 14px Arial,sans-serif">' + (ar ? 'دخول' : 'Sign in') + '</button>' +
-          '<div style="font:400 11px/1.5 Arial,sans-serif;color:#777;margin-top:12px">' +
-            (ar ? 'لو النت مقطوع، افتح التطبيق بعد أول دخول مرة وهيفضل شغال.' : 'If the internet is down, open the app after one successful sign-in and it keeps working.') +
-          '</div>' +
+        '<form id="cg-form" class="amirix-login-card" novalidate>' +
+          '<div class="amirix-login-brand"><img src="assets/icons/amirix-mark.svg" alt="" class="amirix-login-mark"><span>AMIRIX</span><small>ERP</small></div>' +
+          '<h1>' + (ar ? 'مرحبًا بعودتك' : 'Welcome back') + '</h1>' +
+          '<p class="amirix-login-subtitle">' + (ar ? 'سجّل الدخول للوصول إلى بيانات المصنع المشتركة' : 'Sign in to access the shared factory workspace') + '</p>' +
+          '<label for="cg-email">' + (ar ? 'البريد الإلكتروني' : 'Email address') + '</label>' +
+          '<input id="cg-email" type="email" autocomplete="username" inputmode="email" placeholder="name@example.com" required>' +
+          '<label for="cg-pass">' + (ar ? 'كلمة المرور' : 'Password') + '</label>' +
+          '<input id="cg-pass" type="password" autocomplete="current-password" placeholder="' + (ar ? 'أدخل كلمة المرور' : 'Enter your password') + '" required>' +
+          '<div id="cg-err" class="amirix-login-error" role="alert" aria-live="polite"></div>' +
+          '<button id="cg-go" class="amirix-login-submit" type="submit">' + (ar ? 'تسجيل الدخول' : 'Sign in') + '</button>' +
+          '<p class="amirix-login-note">' + (ar ? 'بياناتك محمية، ويتم تحميل صلاحياتك من حسابك.' : 'Your access is protected by your account permissions.') + '</p>' +
         '</form>';
+      const emailInput = wrap.querySelector('#cg-email');
+      if (cached && cached.email) emailInput.value = cached.email;
       document.body.appendChild(wrap);
 
       const form = wrap.querySelector('#cg-form');
