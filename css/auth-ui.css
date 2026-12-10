@@ -90,3 +90,9 @@
  .backup-hub-section .btn-row .btn{width:100%;white-space:normal;min-height:40px}
  .backup-full-section{padding:.7rem}
 }
+/* Topbar account action */
+.topbar-logout{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:.78rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.topbar-logout:hover{border-color:#d97757;color:#b4533c;background:rgba(217,119,87,.07)}
+.topbar-logout[hidden]{display:none}
+.topbar-logout span:first-child{font-size:1.05rem;line-height:1}
+@media(max-width:420px){.topbar-logout{min-height:32px;padding:0 7px;font-size:.72rem;gap:3px}}
